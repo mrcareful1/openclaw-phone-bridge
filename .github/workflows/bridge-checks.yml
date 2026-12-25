@@ -21,6 +21,8 @@ jobs:
         run: |
           node --check scripts/check-gateway.mjs
           node --check scripts/diagnose-android-namespace.mjs
+          node --check scripts/apply-android-namespace-fix.mjs
           node --check tests/check-gateway.test.mjs
+          node --check tests/apply-android-namespace-fix.test.mjs
       - name: Run tests
         run: npm test
