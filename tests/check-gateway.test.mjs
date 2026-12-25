@@ -106,6 +106,10 @@ test("Android namespace diagnostic is read-only and emits structured results", (
   const report = JSON.parse(result.stdout);
   assert.match(report.scope, /read-only/);
   assert.equal(report.openclawVersion, "openclaw-not-found");
+  assert.equal(typeof report.procNamespaceDirectory.ok, "boolean");
+  if (report.procNamespaceDirectory.ok) {
+    assert.equal(typeof report.procNamespaceDirectory.isDirectory, "boolean");
+  }
   assert.equal(Array.isArray(report.probes), true);
   assert.deepEqual(report.probes.map(probe => probe.path), [
     "/proc/self/ns/pid",
