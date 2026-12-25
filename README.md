@@ -103,3 +103,28 @@ PR #195664 remains open and unmerged. Its proposed change is narrowly guarded: o
 The PR discussion now includes a separate Android 16 / PRoot real-device report: the equivalent patch completed Doctor maintenance, brought the Gateway to ready, and still refused a second live Gateway. This is stronger evidence than a source-only hypothesis, but it is not an official merged release and was tested on one device with a locally patched bundle.
 
 The bridge diagnostic now reports the exact filesystem precondition separately: both `readlink` and `stat` of `/proc/self/ns/pid` must return `ENOENT`, while `/proc/self/ns` must stat as a directory. A matching result establishes patch applicability, not that the installed bundle is patched. No installed OpenClaw files or state are modified by this diagnostic.
+
+
+## Reversible Android namespace compatibility patch
+
+For the previously reported OpenClaw CLI version `2026.12.18`, the repository includes a narrowly scoped patch utility based on upstream PR [#195664](https://github.com/openclaw/openclaw/pull/195664). It changes only the installed Gateway namespace-probe JavaScript module. It does not edit the upstream package source repository, Gateway configuration, credentials, state directory, SQLite files, WAL/SHM files, or ownership records.
+
+The utility is deliberately conservative:
+
+- It refuses every package version except `2026.12.18`.
+- It refuses if the exact expected source expression is absent or ambiguous.
+- Its default mode is a dry run; `--apply` is required to write.
+- It creates a timestamped backup before writing and syntax-checks a temporary file before atomic replacement.
+- It preserves the upstream safety guard: only `ENOENT` for the PID namespace link plus an existing `/proc/self/ns` directory permits the shared-namespace sentinel. Permission errors and missing procfs remain unverifiable.
+- It does not restart OpenClaw. A restart and Gateway readiness check remain separate, deliberate steps.
+
+From a checkout of this repository inside the same Termux/Ubuntu environment as the global OpenClaw install:
+
+```sh
+node scripts/apply-android-namespace-fix.mjs
+node scripts/apply-android-namespace-fix.mjs --apply
+```
+
+The first command only reports what would be changed. Run the second only if the dry-run identifies the expected package and file. To roll back, restore the exact backup path printed by the patcher over the patched `gateway-lock-payload.js` while OpenClaw is stopped. Do not delete or alter any Gateway state or lock files as part of rollback.
+
+This patch utility is not yet verified against the actual installed package on the owner's phone. Linux CI validates the transformation against a synthetic source fixture; the target device must still confirm the exact installed bundle path and source shape before application.
