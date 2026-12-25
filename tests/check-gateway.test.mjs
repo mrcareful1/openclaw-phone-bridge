@@ -8,14 +8,14 @@ const script = new URL("../scripts/check-gateway.mjs", import.meta.url);
 function runWithEnv(extra) {
   return spawnSync(process.execPath, [script.pathname], {
     encoding: "utf8",
-    env: { ...process.env, ...extra }
+    env: { ...process.env, OPENCLAW_GATEWAY_PORT: "18789", OPENCLAW_CHECK_TIMEOUT_MS: "2500", ...extra }
   });
 }
 
 function runWithEnvAsync(extra) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script.pathname], {
-      env: { ...process.env, ...extra },
+      env: { ...process.env, OPENCLAW_GATEWAY_PORT: "18789", OPENCLAW_CHECK_TIMEOUT_MS: "2500", ...extra },
       stdio: ["ignore", "pipe", "pipe"]
     });
     let stdout = "";
