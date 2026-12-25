@@ -160,11 +160,12 @@ The connected accounts and current product limits were inspected read-only. No d
 | GitHub Actions | CI runners are finite jobs, not an always-on host or persistent WebSocket endpoint. | Use for tests/builds only. |
 | GratisVPS | Advertises a no-card 2 vCPU / 2 GB / 40 GB VM for one year, but has no uptime guarantee or support commitment and deletes the VM/data at term end. | Possible staging only after owner approval; not accepted for live business data. |
 | Tailscale Personal | Free Serve/MagicDNS provides private HTTPS/WSS, but the Personal plan is restricted to non-commercial use. | Not permitted for this business workload. |
+| NetBird Cloud Free | €0 plan supports 5 users / 100 machines, WireGuard peer mesh, Private DNS and reverse proxy. The hosted proxy is beta and its terms restrict resale/commercial exploitation; HTTP mode terminates TLS. | Preferred private-mesh transport; use peer-to-peer mode with end-to-end TLS. Hosted proxy only for synthetic-data tests until legal terms are clarified. |
 | Oracle Always Free | Potentially suitable compute, but Oracle's official signup requires a credit/debit card for identity verification and may place a temporary authorization hold. This conflicts with the owner's no-payment-method requirement. No account, card or VM was created. | Not approved or assumed available. |
 
 The connected Vercel Hobby team currently has a Git-linked project for the separate `mrcareful1/mr-careful` repository. That project is explicitly out of scope for this OpenClaw bridge and must not be repurposed or modified.
 
-**Current decision:** no verified, no-cost, always-on Gateway host is available in the inspected connected accounts. Keep the bridge repository and diagnostics work moving, but do not create a service, deploy, consume trial credits, add a payment method, or expose a Gateway publicly merely to make the project appear live.
+**Current decision:** NetBird Cloud Free plus DuckDNS provides a promising no-cost private-network/TLS path. No verified, no-cost, always-on compute host is available in the inspected connected accounts. Keep the bridge repository and diagnostics work moving, but do not create a service, deploy, consume trial credits, add a payment method, or expose a Gateway publicly merely to make the project appear live.
 
 Official references:
 - https://vercel.com/kb/guide/vercel-daemons
