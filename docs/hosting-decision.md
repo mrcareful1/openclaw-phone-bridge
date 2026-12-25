@@ -32,7 +32,7 @@ Google documents one always-free e2-micro VM in selected US regions, but the Fre
 Suitable for CI, tests and bounded jobs only. It is not an always-on Gateway host.
 
 ### Oracle Always Free
-Could provide a conventional Linux VM, but the current signup/identity requirements, payment method verification, regional capacity and availability have not been confirmed for this account. No account, card, VM or resource was created. Do not assume it is available or free to this owner until verified without adding a payment method.
+Could provide a conventional Linux VM, but Oracle's official signup instructions require a credit/debit card for identity verification and may place a temporary authorization hold. This conflicts with the owner's no-payment-method requirement. No account, card, VM or resource was created. Do not pursue this route unless the owner changes that constraint.
 
 ## Decision
 
