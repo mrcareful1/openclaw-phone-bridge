@@ -181,3 +181,21 @@ References:
 | Vertex Nodes | 2 vCPU, 4 GB RAM, 50 GB NVMe, IPv6 | Discord OAuth; no card | New/niche provider, regional stock limits, no clear free-tier retention guarantee; IPv4 costs extra | Higher-capacity staging alternative only |
 
 Neither provider is approved for live customer conversations or business credentials. The host account and its terms must be approved before provisioning.
+
+
+## NetBird management connection created
+
+A private ChatGPT plugin named \`netbird-network\` (v0.1.0) has been created and its stored package files were read back and verified. It points to NetBird's official Cloud MCP endpoint \`https://api.netbird.io/api/mcp\` and uses OAuth, with instructions to authorize read-only access first.
+
+Plugin link: https://chatgpt.com/plugins/plugins_6b2ee5fe32688191ba5ad6e42bc893fb
+
+**Important:** creating the plugin does not connect a NetBird account. The owner must open the plugin and complete the NetBird OAuth consent screen. Select read-only access and leave **Make changes** unticked. Until that sign-in is completed, no NetBird peers, networks, groups, routes, DNS settings or policies have been inspected.
+
+NetBird's official MCP docs confirm:
+- OAuth sessions last 30 days and can be read-only.
+- The server exposes account, peer, group, policy, network, DNS and audit operations according to the signed-in user's role.
+- Reverse Proxy services, domains and clusters are not exposed through this MCP server.
+- Device-local \`netbird up\` flags cannot be changed through MCP.
+- Every tool result, including peer IPs and user details, is sent to the connected model provider; use a dedicated read-only role and review the returned data accordingly.
+
+Official reference: https://docs.netbird.io/manage/mcp-server
