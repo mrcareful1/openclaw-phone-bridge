@@ -64,3 +64,16 @@ Optional environment settings:
 - `OPENCLAW_CHECK_TIMEOUT_MS` (default `2500`, accepted range 100–30000)
 
 The test suite covers invalid-input handling. It still needs to be run in the target Android/Termux environment before this repository is considered device-verified.
+## Android namespace compatibility finding (2026-12-25)
+
+A current upstream report reproduces a second, distinct Android failure mode: when both stat and readlink of /proc/self/ns/pid return ENOENT, a self-owned sqlite-maintenance lease can be rejected by its own heartbeat worker. This is distinct from the older PRoot case where readlink succeeds but stat fails.
+
+Relevant upstream tracking:
+- https://github.com/openclaw/openclaw/issues/194345 documents the missing-PID-namespace maintenance lease refusal and security constraints.
+- https://github.com/openclaw/openclaw/issues/171385 documents the earlier PRoot namespace-probe regression and its readlink fix.
+
+Do not delete SQLite files, WAL/SHM files, owner records, or lock files; do not kill an unknown PID; do not set an undocumented bypass; and do not treat matching numeric PIDs as proof of ownership. Missing namespace identity must remain distinguishable from a verified shared namespace.
+
+The safe next diagnostic is read-only: establish whether /proc/self/ns/pid exists and whether readlink/stat fail with ENOENT or another error, then capture the exact OpenClaw version and bounded Gateway/maintenance error. Any compatibility patch must preserve refusal of a second live Gateway and must be validated against the upstream ownership tests before use.
+
+The original Android state has not been modified by this repository work.
