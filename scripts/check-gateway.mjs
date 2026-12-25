@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+
+const port = Number.parseInt(process.env.OPENCLAW_GATEWAY_PORT ?? "18789", 10);
+const timeoutMs = Number.parseInt(process.env.OPENCLAW_CHECK_TIMEOUT_MS ?? "2500", 10);
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error("Invalid OPENCLAW_GATEWAY_PORT; expected a port from 1 to 65535.");
+  process.exit(2);
+}
+
+if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
+  console.error("Invalid OPENCLAW_CHECK_TIMEOUT_MS; expected 100–30000.");
+  process.exit(2);
+}
+
+const base = `http://127.0.0.1:${port}`;
+const endpoints = [
+  { path: "/healthz", meaning: "HTTP server liveness" },
+  { path: "/startupz", meaning: "Gateway startup completion" },
+  { path: "/readyz", meaning: "Readiness to accept new chats" }
+];
+
+async function probe(endpoint) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${base}${endpoint.path}`, {
+      method: "GET",
+      signal: controller.signal,
+      redirect: "error"
+    });
+    const body = (await response.text()).slice(0, 1200);
+    return {
+      endpoint: endpoint.path,
+      meaning: endpoint.meaning,
+      reachable: true,
+      status: response.status,
+      ok: response.ok,
+      body
+    };
+  } catch (error) {
+    return {
+      endpoint: endpoint.path,
+      meaning: endpoint.meaning,
+      reachable: false,
+      error: error.name === "AbortError" ? `Timed out after ${timeoutMs}ms` : error.message
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const results = await Promise.all(endpoints.map(probe));
+const ready = results.find(result => result.endpoint === "/readyz");
+const report = {
+  target: base,
+  scope: "loopback only; no remote host is contacted",
+  ready: Boolean(ready?.ok),
+  checks: results
+};
+
+console.log(JSON.stringify(report, null, 2));
+if (!ready?.ok) process.exitCode = 1;
