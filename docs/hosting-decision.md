@@ -25,6 +25,9 @@ Vercel Daemons are an interesting experimental option: they can run persistent p
 
 Vercel Functions are also unsuitable as the Gateway process: Hobby invocation duration is capped at 300 seconds.
 
+### Google Cloud Free Tier
+Google documents one always-free e2-micro VM in selected US regions, but the Free Tier requires an active Cloud Billing account; usage beyond the free allowance is billable, and trial resources are stopped when the free trial closes unless the account is upgraded. This does not meet the current no-payment/no-paid-account constraint without inspecting an existing billing account, and no Google Cloud account or billing resource was created.
+
 ### GitHub Actions
 Suitable for CI, tests and bounded jobs only. It is not an always-on Gateway host.
 
@@ -44,3 +47,6 @@ The next viable route must meet all required properties above before deployment 
 - Vercel Hobby limits: https://vercel.com/docs/plans/hobby
 - Vercel Function limits: https://vercel.com/docs/functions/limitations
 - Oracle Free Tier signup: https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm
+
+- Google Cloud Free Tier: https://docs.cloud.google.com/free/docs/free-cloud-features
+- Oracle payment verification requirement: https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm
