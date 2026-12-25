@@ -2,7 +2,7 @@
 
 function readInteger(name, fallback, min, max) {
   const raw = process.env[name] ?? String(fallback);
-  if (!/^\\d+$/.test(raw)) return null;
+  if (!/^\d+$/.test(raw)) return null;
   const value = Number(raw);
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
