@@ -158,7 +158,7 @@ The connected accounts and current product limits were inspected read-only. No d
 | Vercel Hobby Daemons | Public beta is available on Hobby, but the whole team receives 5 active CPU-hours and 420 GB-hours of provisioned memory per month. A continuously running 1 GiB instance consumes 420 GB-hours in about 17.5 days. Daemons cannot accept inbound HTTP/TCP and have no persistent local storage. | Not suitable as the sole OpenClaw Gateway host. |
 | Vercel Functions | Hobby functions have a 300-second maximum invocation duration. They are request-scoped and are not a persistent Gateway process. | Not a Gateway host. |
 | GitHub Actions | CI runners are finite jobs, not an always-on host or persistent WebSocket endpoint. | Use for tests/builds only. |
-| Oracle Always Free | Potentially suitable compute, but account eligibility, payment-method verification, regional capacity and instance availability must be checked before relying on it. No account or VM was created. | Not approved or assumed available. |
+| Oracle Always Free | Potentially suitable compute, but Oracle's official signup requires a credit/debit card for identity verification and may place a temporary authorization hold. This conflicts with the owner's no-payment-method requirement. No account, card or VM was created. | Not approved or assumed available. |
 
 The connected Vercel Hobby team currently has a Git-linked project for the separate `mrcareful1/mr-careful` repository. That project is explicitly out of scope for this OpenClaw bridge and must not be repurposed or modified.
 
