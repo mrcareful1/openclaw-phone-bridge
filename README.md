@@ -113,7 +113,7 @@ For the previously reported OpenClaw CLI version `2026.12.18`, the repository in
 
 The utility is deliberately conservative:
 
-- It refuses every package version except `2026.12.18`.
+- It accepts only the source-audited package versions `2026.12.18` and `2026.12.20`; all other versions are refused.
 - It refuses if the exact expected source expression is absent or ambiguous.
 - Its default mode is a dry run; `--apply` is required to write.
 - It creates a timestamped backup before writing and syntax-checks a temporary file before atomic replacement.
