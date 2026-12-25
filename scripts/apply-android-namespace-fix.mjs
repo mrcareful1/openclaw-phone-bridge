@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 export const TARGET_OPENCLAW_VERSION = "2026.12.18";
-const ORIGINAL = String.raw`fs.readlinkSync("/proc/self/ns/pid").match(/^pid:\[(\d+)\]$/u)?.[1]`;
+const ORIGINAL = String.raw`pidNsInode: fs.readlinkSync("/proc/self/ns/pid").match(/^pid:\[(\d+)\]$/u)?.[1]`;
 const HELPER = `
 /**
  * Guarded fallback for Linux runtimes whose mounted proc namespace directory
@@ -48,7 +48,7 @@ export function patchSource(source) {
   }
   return {
     changed: true,
-    source: source.replace(anchor, HELPER + anchor).replace(ORIGINAL, "readLinuxPidNamespaceInode()")
+    source: source.replace(anchor, HELPER + anchor).replace(ORIGINAL, "pidNsInode: readLinuxPidNamespaceInode()")
   };
 }
 
