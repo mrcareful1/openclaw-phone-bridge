@@ -18,10 +18,16 @@ This repository is the source workspace for the phone bridge. Implementation mus
 
 ## Initial architecture
 
-1. **Android host** — OpenClaw runs in the owner's Android environment (currently Termux/Ubuntu).
-2. **Gateway** — OpenClaw Gateway listens on loopback at `127.0.0.1:18789` when it can start successfully.
-3. **Bridge transport** — a later implementation may provide an authenticated, private-network path from approved devices to the Gateway. It must not create an unauthenticated public endpoint.
+1. **Gateway host** — a supported, always-available macOS, Linux, or Windows (WSL2) machine runs OpenClaw Gateway. The host is not yet selected; no paid host or deployment is assumed.
+2. **Android companion** — the official OpenClaw Android app connects to an already-running Gateway as a companion node. It does not host the Gateway itself.
+3. **Bridge transport** — an authenticated, private-network path connects approved devices to the Gateway. It must not create an unauthenticated public endpoint.
 4. **Control and pairing** — device identity, pairing, and approvals remain governed by OpenClaw; the bridge must not silently approve devices or messages.
+
+## Android and host decision
+
+The previous local Gateway attempt used Termux/Ubuntu on Android, but that route is optional and is not a requirement for this bridge. The official Android app is a companion node and requires a running Gateway on macOS, Linux, or Windows via WSL2. See the [official Android support documentation](https://docs.openclaw.ai/android).
+
+No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
 
 ## Current known constraint
 
