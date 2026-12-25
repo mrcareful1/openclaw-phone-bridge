@@ -93,3 +93,26 @@ test("exits nonzero when readiness is unavailable", async () => {
     );
   }
 });
+
+
+test("Android namespace diagnostic is read-only and emits structured results", () => {
+  const diagnostic = new URL("../scripts/diagnose-android-namespace.mjs", import.meta.url);
+  const result = spawnSync(process.execPath, [diagnostic.pathname], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: "" },
+    timeout: 5000
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.match(report.scope, /read-only/);
+  assert.equal(report.openclawVersion, "openclaw-not-found");
+  assert.equal(Array.isArray(report.probes), true);
+  assert.deepEqual(report.probes.map(probe => probe.path), [
+    "/proc/self/ns/pid",
+    "/proc/thread-self/ns/pid"
+  ]);
+  for (const probe of report.probes) {
+    assert.equal(typeof probe.readlink.ok, "boolean");
+    assert.equal(typeof probe.stat.ok, "boolean");
+  }
+});
