@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+
+import { existsSync, readlinkSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const namespaceDir = "/proc/self/ns";
+const namespacePath = `${namespaceDir}/pid`;
+
+function inspect(operation) {
+  try {
+    if (operation === "readlink") return { ok: true, value: readlinkSync(namespacePath) };
+    const value = statSync(namespacePath);
+    return { ok: true, inode: String(value.ino), mode: value.mode };
+  } catch (error) {
+    return { ok: false, code: error.code ?? "UNKNOWN", message: error.message };
+  }
+}
+
+let version;
+try {
+  version = execFileSync("openclaw", ["--version"], {
+    encoding: "utf8",
+    timeout: 5000,
+    stdio: ["ignore", "pipe", "ignore"]
+  }).trim().slice(0, 160);
+} catch (error) {
+  version = error.code === "ENOENT" ? "openclaw-not-found" : `version-check-failed:${error.code ?? error.name}`;
+}
+
+const readlink = inspect("readlink");
+const stat = inspect("stat");
+const procNamespaceDirectoryExists = existsSync(namespaceDir);
+let finding = "namespace-link-readable";
+if (!procNamespaceDirectoryExists) finding = "proc-namespace-directory-unavailable";
+else if (!readlink.ok && readlink.code === "ENOENT") finding = "pid-namespace-link-absent";
+else if (!readlink.ok || !stat.ok) finding = "namespace-probe-error";
+
+console.log(JSON.stringify({
+  scope: "read-only local diagnostics; no OpenClaw state or SQLite files are opened",
+  platform: process.platform,
+  architecture: process.arch,
+  openclawVersion: version,
+  procNamespaceDirectoryExists,
+  pidNamespace: { path: namespacePath, readlink, stat },
+  finding,
+  interpretation: finding === "pid-namespace-link-absent"
+    ? "The PID namespace link is absent in this process view. This is consistent with the reported Android kernel case, but does not by itself prove the kernel configuration."
+    : "Use the probe details to distinguish a readable namespace from an inaccessible procfs path."
+}, null, 2));
