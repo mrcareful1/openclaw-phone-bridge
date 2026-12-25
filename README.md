@@ -4,11 +4,11 @@ A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw 
 
 ## Project status
 
-This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+This repository is the source workspace for a secure Android companion connection. Implementation must be validated against the actual Gateway host and Android client before any feature is described as working.
 
 ## Design goals
 
-- Keep the OpenClaw Gateway local to the owner's device wherever practical.
+- Keep the Gateway owner-controlled; prefer a supported host that can remain available without requiring the owner to operate a terminal.
 - Prefer loopback connectivity on the same device and private-network connectivity for trusted remote devices.
 - Never expose the Gateway publicly without authenticated transport and explicit owner approval.
 - Keep credentials, pairing secrets, tokens, private keys, and personal data out of source control.
@@ -18,14 +18,16 @@ This repository is the source workspace for the phone bridge. Implementation mus
 
 ## Initial architecture
 
-1. **Android host** — OpenClaw runs in the owner's Android environment (currently Termux/Ubuntu).
-2. **Gateway** — OpenClaw Gateway listens on loopback at `127.0.0.1:18789` when it can start successfully.
-3. **Bridge transport** — a later implementation may provide an authenticated, private-network path from approved devices to the Gateway. It must not create an unauthenticated public endpoint.
+1. **Gateway host** — OpenClaw Gateway runs on a supported, continuously available Linux, macOS, or Windows/WSL2 host. It listens on loopback by default.
+2. **Android companion** — the official OpenClaw Android app connects to the Gateway as a paired node; it does not host the Gateway itself.
+3. **Private transport** — use a secure, authenticated route such as Tailscale Serve (`wss://`) for remote access. Never expose an unauthenticated public endpoint.
 4. **Control and pairing** — device identity, pairing, and approvals remain governed by OpenClaw; the bridge must not silently approve devices or messages.
+
+**Important platform boundary:** OpenClaw's official Android documentation describes Android as a companion node and requires the Gateway to run on macOS, Linux, or Windows/WSL2. The previous Termux/Ubuntu-on-Android hosting assumption is therefore not the supported architecture. The Termux namespace workaround remains an experimental recovery path only; it is not the default plan.
 
 ## Current known constraint
 
-The current Android/Termux environment has a Gateway startup issue associated with PID-namespace ownership detection when `/proc/self/ns/pid` is unavailable. Do not delete OpenClaw state, bypass ownership checks, or claim the Gateway is operational until startup is verified. Track the upstream fix before relying on it.
+The previously attempted Termux/PRoot Gateway startup encountered PID-namespace ownership detection failures. Do not delete OpenClaw state, bypass ownership checks, or claim the Gateway is operational until startup is verified. Because Android is officially a companion-node platform, prioritise a supported external Gateway host rather than asking the owner to keep repairing the phone-side runtime.
 
 ## Security rules
 
@@ -37,11 +39,11 @@ The current Android/Termux environment has a Gateway startup issue associated wi
 
 ## Development sequence
 
-1. Document the current environment and constraints.
-2. Establish a safe, reproducible local Gateway startup path.
-3. Implement the smallest authenticated bridge transport.
+1. Select a Gateway host that meets the owner's zero-cost and availability requirements.
+2. Establish the Gateway with authentication and persistent state on that supported host.
+3. Pair the Android companion using OpenClaw's native pairing and approval flow.
 4. Add reconnect handling, health checks, and clear diagnostics.
-5. Test on the actual Android device before declaring readiness.
+5. Test chat readiness and device-node connectivity before declaring readiness.
 
 ## License
 
@@ -111,7 +113,7 @@ For the previously reported OpenClaw CLI version `2026.12.18`, the repository in
 
 The utility is deliberately conservative:
 
-- It refuses every package version except `2026.12.18`.
+- It accepts only the source-audited package versions `2026.12.18` and `2026.12.20`; all other versions are refused.
 - It refuses if the exact expected source expression is absent or ambiguous.
 - Its default mode is a dry run; `--apply` is required to write.
 - It creates a timestamped backup before writing and syntax-checks a temporary file before atomic replacement.
@@ -128,3 +130,46 @@ node scripts/apply-android-namespace-fix.mjs --apply
 The first command only reports what would be changed. Run the second only if the dry-run identifies the expected package and file. To roll back, restore the exact backup path printed by the patcher over the patched `gateway-lock-payload.js` while OpenClaw is stopped. Do not delete or alter any Gateway state or lock files as part of rollback.
 
 This patch utility is not yet verified against the actual installed package on the owner's phone. Linux CI validates the transformation against a synthetic source fixture; the target device must still confirm the exact installed bundle path and source shape before application.
+
+
+## Supported Gateway hosting decision
+
+The owner has explicitly ruled out paid hosting and does not want to operate Termux/Ubuntu commands. These constraints rule out treating a temporary development container as an always-on production Gateway.
+
+- GitHub Codespaces includes a limited monthly free compute allowance (120 hours for personal Free accounts), so it is not a dependable 24/7 host.
+- Render's free web services spin down after inactivity and may restart; persistent disks and workers require paid compute, so this is not a suitable always-on Gateway host.
+- Any alternative must be checked for actual always-on behaviour, persistent storage, account/payment requirements, resource limits, and secure WebSocket support before deployment.
+- No host has been selected or deployed. No payment method, subscription, production deployment, or public Gateway exposure is authorised.
+
+Official platform references:
+- Android companion role and supported Gateway hosts: https://docs.openclaw.ai/platforms/android
+- Gateway remote access and secure WebSocket requirements: https://docs.openclaw.ai/platforms/android#connection-runbook
+- GitHub Codespaces free quota and billing boundary: https://docs.github.com/en/billing/concepts/product-billing/github-codespaces
+- Render free service sleep and persistent-disk limits: https://render.com/docs/free
+
+
+### Free-hosting feasibility audit (2026-12-26)
+
+The connected accounts and current product limits were inspected read-only. No deployment or billing change was made.
+
+| Candidate | Verified constraint | Decision |
+|---|---|---|
+| Railway recovery project | The connected workspace is on a trial with $5 credit, not a confirmed permanent free allowance. The existing `openclaw-recovery-lab` project has one empty diagnostics environment and no services. | Do not deploy: it would consume trial credit and is not a durable free-hosting commitment. |
+| Vercel Hobby Daemons | Public beta is available on Hobby, but the whole team receives 5 active CPU-hours and 420 GB-hours of provisioned memory per month. A continuously running 1 GiB instance consumes 420 GB-hours in about 17.5 days. Daemons cannot accept inbound HTTP/TCP and have no persistent local storage. | Not suitable as the sole OpenClaw Gateway host. |
+| Vercel Functions | Hobby functions have a 300-second maximum invocation duration. They are request-scoped and are not a persistent Gateway process. | Not a Gateway host. |
+| GitHub Actions | CI runners are finite jobs, not an always-on host or persistent WebSocket endpoint. | Use for tests/builds only. |
+| GratisVPS | Advertises a no-card 2 vCPU / 2 GB / 40 GB VM for one year, but has no uptime guarantee or support commitment and deletes the VM/data at term end. | Possible staging only after owner approval; not accepted for live business data. |
+| Tailscale Personal | Free Serve/MagicDNS provides private HTTPS/WSS, but the Personal plan is restricted to non-commercial use. | Not permitted for this business workload. |
+| NetBird Cloud Free | €0 plan supports 5 users / 100 machines, WireGuard peer mesh, Private DNS and reverse proxy. The hosted proxy is beta and its terms restrict resale/commercial exploitation; HTTP mode terminates TLS. | Preferred private-mesh transport; use peer-to-peer mode with end-to-end TLS. Hosted proxy only for synthetic-data tests until legal terms are clarified. |
+| Oracle Always Free | Potentially suitable compute, but Oracle's official signup requires a credit/debit card for identity verification and may place a temporary authorization hold. This conflicts with the owner's no-payment-method requirement. No account, card or VM was created. | Not approved or assumed available. |
+
+The connected Vercel Hobby team currently has a Git-linked project for the separate `mrcareful1/mr-careful` repository. That project is explicitly out of scope for this OpenClaw bridge and must not be repurposed or modified.
+
+**Current decision:** NetBird Cloud Free plus DuckDNS provides a promising no-cost private-network/TLS path. No verified, no-cost, always-on compute host is available in the inspected connected accounts. Keep the bridge repository and diagnostics work moving, but do not create a service, deploy, consume trial credits, add a payment method, or expose a Gateway publicly merely to make the project appear live.
+
+Official references:
+- https://vercel.com/kb/guide/vercel-daemons
+- https://vercel.com/docs/plans/hobby
+- https://vercel.com/docs/functions/limitations
+- https://docs.openclaw.ai/platforms/android
+- https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm

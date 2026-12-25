@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const TARGET_OPENCLAW_VERSION = "2026.12.18";
+export const SUPPORTED_OPENCLAW_VERSIONS = Object.freeze(["2026.12.18", "2026.12.20"]);
 const ORIGINAL = String.raw`pidNsInode: fs.readlinkSync("/proc/self/ns/pid").match(/^pid:\[(\d+)\]$/u)?.[1]`;
 const HELPER = `
 /**
@@ -64,8 +64,8 @@ function findInstalledPackage() {
     throw new Error(`OpenClaw was not found at the npm global package path: ${packageRoot}`);
   }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  if (manifest.version !== TARGET_OPENCLAW_VERSION) {
-    throw new Error(`Refusing version ${manifest.version}; this patch is validated only against ${TARGET_OPENCLAW_VERSION}.`);
+  if (!SUPPORTED_OPENCLAW_VERSIONS.includes(manifest.version)) {
+    throw new Error(`Refusing version ${manifest.version}; this patch is validated only against ${SUPPORTED_OPENCLAW_VERSIONS.join(", ")}.`);
   }
   return {
     version: manifest.version,

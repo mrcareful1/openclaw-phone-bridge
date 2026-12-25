@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { patchSource } from "../scripts/apply-android-namespace-fix.mjs";
+import { patchSource, SUPPORTED_OPENCLAW_VERSIONS } from "../scripts/apply-android-namespace-fix.mjs";
 
 const fixture = String.raw`import fs from "node:fs";
 
@@ -111,4 +111,9 @@ test("helper preserves the real PID namespace inode when the link is readable", 
   assert.equal(script.runInNewContext({
     fs: { readlinkSync: () => "pid:[12345]" }
   }), "12345");
+});
+
+test("supports only the two source-audited OpenClaw package versions", () => {
+  assert.deepEqual(SUPPORTED_OPENCLAW_VERSIONS, ["2026.12.18", "2026.12.20"]);
+  assert.equal(SUPPORTED_OPENCLAW_VERSIONS.includes("2026.12.19"), false);
 });
