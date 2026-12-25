@@ -1,23 +1,80 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 
 const script = new URL("../scripts/check-gateway.mjs", import.meta.url);
 
-test("rejects an invalid gateway port before making a network request", () => {
-  const result = spawnSync(process.execPath, [script.pathname], {
+function runWithEnv(extra) {
+  return spawnSync(process.execPath, [script.pathname], {
     encoding: "utf8",
-    env: { ...process.env, OPENCLAW_GATEWAY_PORT: "70000" }
+    env: { ...process.env, ...extra }
   });
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /Invalid OPENCLAW_GATEWAY_PORT/);
+}
+
+test("rejects invalid gateway ports before making a network request", () => {
+  for (const value of ["0", "70000", "18789junk", "1.5"]) {
+    const result = runWithEnv({ OPENCLAW_GATEWAY_PORT: value });
+    assert.equal(result.status, 2, value);
+    assert.match(result.stderr, /Invalid OPENCLAW_GATEWAY_PORT/);
+  }
 });
 
-test("rejects an unsafe diagnostic timeout", () => {
-  const result = spawnSync(process.execPath, [script.pathname], {
-    encoding: "utf8",
-    env: { ...process.env, OPENCLAW_CHECK_TIMEOUT_MS: "0" }
+test("rejects unsafe diagnostic timeouts", () => {
+  for (const value of ["0", "99", "30001", "2500ms"]) {
+    const result = runWithEnv({ OPENCLAW_CHECK_TIMEOUT_MS: value });
+    assert.equal(result.status, 2, value);
+    assert.match(result.stderr, /Invalid OPENCLAW_CHECK_TIMEOUT_MS/);
+  }
+});
+
+test("reports ready only when the readiness endpoint succeeds", async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/readyz" ? 200 : 503, {
+      "content-type": "text/plain"
+    });
+    response.end(request.url === "/readyz" ? "ready" : "not ready");
   });
-  assert.equal(result.status, 2);
-  assert.match(result.stderr, /Invalid OPENCLAW_CHECK_TIMEOUT_MS/);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+
+  try {
+    const result = runWithEnv({
+      OPENCLAW_GATEWAY_PORT: String(port),
+      OPENCLAW_CHECK_TIMEOUT_MS: "1000"
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.ready, true);
+    assert.deepEqual(report.checks.map(check => check.endpoint), [
+      "/healthz", "/startupz", "/readyz"
+    ]);
+    assert.equal(report.checks[2].status, 200);
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close(error => error ? reject(error) : resolve())
+    );
+  }
+});
+
+test("exits nonzero when readiness is unavailable", async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(503);
+    response.end("starting");
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+
+  try {
+    const result = runWithEnv({
+      OPENCLAW_GATEWAY_PORT: String(port),
+      OPENCLAW_CHECK_TIMEOUT_MS: "1000"
+    });
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stdout).ready, false);
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close(error => error ? reject(error) : resolve())
+    );
+  }
 });
