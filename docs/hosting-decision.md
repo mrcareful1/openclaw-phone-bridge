@@ -58,7 +58,7 @@ The next viable route must meet all required properties above before deployment 
 
 - MIT-licensed and has a standalone Flutter APK; its UI offers one-tap setup, gateway start/stop and a foreground service, so the owner would not need to type Termux commands.
 - The app still runs Ubuntu through PRoot and installs OpenClaw inside that environment. Its ProcessManager binds the host `/proc` into the guest. It therefore does not remove the missing `/proc/self/ns/pid` compatibility condition seen in the current Android/PRoot recovery.
-- The audited source does not include the guarded PID-namespace fallback from upstream PR #195664. Its latest published app tag is `v2026.11.28`; its setup installs the OpenClaw npm package dynamically rather than pinning the Android-tested Gateway build.
+- The audited source does not include the guarded PID-namespace fallback from upstream PR #195664. Its latest published app tag is `v2026.11.28`; its setup installs the OpenClaw npm package dynamically rather than pinning the Android-tested Gateway build. The current OpenClaw npm release is `2026.12.20`, and direct source inspection of `v2026.12.20` confirms it still calls `readlinkSync("/proc/self/ns/pid")` without the proposed ENOENT fallback.
 - Its Gateway configuration helper defaults `gateway.nodes.pairing.autoApproveLocal` to true when unset. That silently approves local node pairing and conflicts with this project's approval-first requirement. The Android manifest also declares `MANAGE_EXTERNAL_STORAGE`; the app's privacy policy says it is opt-in and should remain off.
 - Its privacy policy states that the app does not collect analytics or telemetry, but that is a developer statement, not an independent security audit.
 
