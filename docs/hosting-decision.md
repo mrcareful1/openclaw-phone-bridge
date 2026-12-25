@@ -119,3 +119,42 @@ References:
 - **Temporary staging:** GratisVPS is a possible one-year test host, but only after the owner approves the provider and its no-SLA/data-deletion terms.
 - **Phone-only local hosting:** the available standalone APK options either retain the same PRoot namespace failure and unsafe local auto-approval default, or have a non-commercial license and stale/custom native runtime. None is safe to install as-is.
 - **No action taken:** no account created, no provider accepted, no credentials collected, no deployment made, and no live WhatsApp data moved.
+
+
+## Preferred free network architecture: NetBird Cloud peer mesh
+
+NetBird Cloud's Free plan is listed at €0 for up to 5 users and 100 machines. It includes WireGuard-based peer-to-peer encryption, access controls, private DNS and NetBird SSH. The current pricing page also lists Reverse Proxy in Free, but the hosted proxy has additional terms and best-effort limits.
+
+For the privacy-first production design, use NetBird as a private mesh only (not its hosted reverse proxy):
+
+1. The Linux Gateway host and Android phone each join the owner's NetBird network.
+2. OpenClaw Gateway remains bound to loopback with token authentication.
+3. Caddy listens only on the host's NetBird interface and forwards WSS to the loopback Gateway.
+4. A free DuckDNS hostname plus DNS-01 ACME certificate gives the Android companion a publicly trusted TLS name. The DNS name resolves to the private NetBird address for the owner's peers.
+5. The Android companion connects to \`wss://<approved-hostname>\` through the NetBird tunnel. No public Gateway port is opened and no third-party HTTP proxy terminates the application TLS.
+
+DuckDNS offers free subdomains and an HTTPS update API; its FAQ says it stores the email, IP, token, domains and target IPs and states that this information is not sold. Its token must be kept secret and never committed to Git. DNS-01 certificate issuance can be automated with the DuckDNS API.
+
+Official references:
+- NetBird Free plan and features: https://netbird.io/pricing
+- NetBird account setup with Google/GitHub SSO: https://docs.netbird.io/get-started
+- NetBird Android client: https://docs.netbird.io/get-started/install
+- DuckDNS FAQ and privacy statement: https://www.duckdns.org/faqs.jsp
+- DuckDNS API specification: https://www.duckdns.org/spec.jsp
+- ACME DNS-01 DuckDNS integration: https://github.com/acmesh-official/acme.sh/wiki/dnsapi
+
+### Hosted NetBird Reverse Proxy — staging fallback only
+
+NetBird Cloud's hosted Reverse Proxy is now available in beta on the Free plan and provides a free \`*.netbird.services\` domain. HTTP mode supports WebSockets but terminates TLS at NetBird's edge; do not use HTTP mode for the OpenClaw Gateway because that would place the Gateway session and token inside the proxy's TLS trust boundary.
+
+The L4 TLS mode is more private: the NetBird proxy routes by SNI and passes the encrypted TLS connection through to the backend without terminating it. The backend must own the certificate and terminate TLS itself. The NetBird proxy source's \`setupTLSMapping\` implements a raw TCP/SNI route and marks the mapping active; a live ACME TLS-ALPN-01 test is still required before relying on this arrangement.
+
+Important limits and legal caveat:
+- The hosted reverse proxy is beta, shared and best-effort. NetBird may rate-limit or limit bandwidth, connections and session duration, rotate endpoints, or suspend service; it provides no uptime guarantee.
+- NetBird's Terms §3.1 prohibit reselling, sublicensing or commercially exploiting Hosted Proxy Services without written authorization. Internal use for the owner's own business is not clearly defined in that clause. Do not use this hosted proxy for live business traffic until the terms are clarified; it is only a test option with synthetic data.
+- NetBird states it does not monitor or control proxied traffic, but HTTP mode still terminates TLS at the edge. L4 TLS passthrough is the only mode considered for end-to-end application encryption.
+
+References:
+- https://docs.netbird.io/manage/reverse-proxy
+- https://github.com/netbirdio/netbird/blob/main/proxy/server.go
+- https://netbird.io/terms
