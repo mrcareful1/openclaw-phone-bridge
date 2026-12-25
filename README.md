@@ -46,3 +46,21 @@ The current Android/Termux environment has a Gateway startup issue associated wi
 ## License
 
 Not yet selected. No license is granted by this README.
+
+## Local diagnostics
+
+The repository includes a dependency-free loopback checker:
+
+```sh
+npm run check:gateway
+npm test
+```
+
+The checker probes OpenClaw's documented `/healthz`, `/startupz`, and `/readyz` endpoints on `127.0.0.1` only. It does not send credentials, contact remote hosts, or change Gateway state. A successful `/healthz` alone is not proof that the Gateway can accept chats; readiness is determined by `/readyz`.
+
+Optional environment settings:
+
+- `OPENCLAW_GATEWAY_PORT` (default `18789`)
+- `OPENCLAW_CHECK_TIMEOUT_MS` (default `2500`, accepted range 100–30000)
+
+The test suite covers invalid-input handling. It still needs to be run in the target Android/Termux environment before this repository is considered device-verified.
