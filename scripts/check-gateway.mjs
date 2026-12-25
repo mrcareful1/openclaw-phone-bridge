@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 
-const port = Number.parseInt(process.env.OPENCLAW_GATEWAY_PORT ?? "18789", 10);
-const timeoutMs = Number.parseInt(process.env.OPENCLAW_CHECK_TIMEOUT_MS ?? "2500", 10);
+function readInteger(name, fallback, min, max) {
+  const raw = process.env[name] ?? String(fallback);
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
+}
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  console.error("Invalid OPENCLAW_GATEWAY_PORT; expected a port from 1 to 65535.");
+const port = readInteger("OPENCLAW_GATEWAY_PORT", 18789, 1, 65535);
+const timeoutMs = readInteger("OPENCLAW_CHECK_TIMEOUT_MS", 2500, 100, 30000);
+
+if (port === null) {
+  console.error("Invalid OPENCLAW_GATEWAY_PORT; expected an integer from 1 to 65535.");
   process.exit(2);
 }
 
-if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30000) {
-  console.error("Invalid OPENCLAW_CHECK_TIMEOUT_MS; expected 100–30000.");
+if (timeoutMs === null) {
+  console.error("Invalid OPENCLAW_CHECK_TIMEOUT_MS; expected an integer from 100 to 30000.");
   process.exit(2);
 }
 
-const base = `http://127.0.0.1:${port}`;
+const base = \`http://127.0.0.1:\${port}\`;
 const endpoints = [
   { path: "/healthz", meaning: "HTTP server liveness" },
   { path: "/startupz", meaning: "Gateway startup completion" },
@@ -24,7 +31,7 @@ async function probe(endpoint) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${base}${endpoint.path}`, {
+    const response = await fetch(\`\${base}\${endpoint.path}\`, {
       method: "GET",
       signal: controller.signal,
       redirect: "error"
@@ -43,7 +50,7 @@ async function probe(endpoint) {
       endpoint: endpoint.path,
       meaning: endpoint.meaning,
       reachable: false,
-      error: error.name === "AbortError" ? `Timed out after ${timeoutMs}ms` : error.message
+      error: error.name === "AbortError" ? \`Timed out after \${timeoutMs}ms\` : error.message
     };
   } finally {
     clearTimeout(timer);
