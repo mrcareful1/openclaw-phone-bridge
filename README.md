@@ -63,7 +63,7 @@ Optional environment settings:
 - `OPENCLAW_GATEWAY_PORT` (default `18789`)
 - `OPENCLAW_CHECK_TIMEOUT_MS` (default `2500`, accepted range 100–30000)
 
-The test suite covers invalid-input handling. It still needs to be run in the target Android/Termux environment before this repository is considered device-verified.
+The test suite covers invalid-input handling, loopback readiness behavior, and the read-only diagnostic's structured output. Passing CI on standard Linux does not substitute for running the namespace probe inside the target Android/Termux environment.
 ## Android namespace compatibility finding (2026-12-25)
 
 A current upstream report reproduces a second, distinct Android failure mode: when both stat and readlink of /proc/self/ns/pid return ENOENT, a self-owned sqlite-maintenance lease can be rejected by its own heartbeat worker. This is distinct from the older PRoot case where readlink succeeds but stat fails.
