@@ -82,3 +82,40 @@ References:
 References:
 - https://github.com/Yhoanes/openclaw-android
 - https://yhoanes.github.io/openclaw-android/
+
+
+## Additional no-card VPS and private-network checks
+
+### GratisVPS (staging candidate only)
+
+Its published free plan offers 2 vCPU, 2 GB RAM, 40 GB NVMe and 5 TB monthly traffic for one year, with email-only signup and no card. The terms explicitly say there is no uptime guarantee or support commitment, hardware/network are shared, and the VM plus all data are deleted automatically at the end of the year. The provider places the offer in a learning/testing category and points production users toward paid plans.
+
+This is materially better for a temporary staging host than the $5 Railway trial, but it is not a dependable production host for a business WhatsApp Gateway. Do not put live customer conversations, WhatsApp session credentials or business secrets on it until the owner explicitly approves the provider and accepts the no-SLA/one-year deletion risk.
+
+Official references:
+- https://gratisvps.net/
+- https://gratisvps.net/terms.html
+- https://gratisvps.net/privacy.html
+- https://gratisvps.net/free-vps-server.html
+
+### Simafri Free VPS
+
+The advertised no-card plan is only 0.5 vCPU, 512 MB RAM plus 1 GB swap and 5 GB storage. It also requires a domain and a visible attribution link on the website homepage. The owner previously rejected buying a domain, and this resource size is too constrained for a dependable OpenClaw Gateway.
+
+Reference: https://www.simafri.com/en/free-vps/
+
+### Tailscale Personal
+
+Tailscale Serve would provide a private HTTPS/WSS endpoint with a MagicDNS hostname and TLS, without opening the Gateway publicly. However, Tailscale explicitly limits its free Personal plan to non-commercial use. It must not be used for this business workload. A paid business plan is outside the current no-paid-services constraint.
+
+References:
+- https://tailscale.com/pricing
+- https://tailscale.com/docs/features/tailscale-serve
+- https://tailscale.com/docs/how-to/set-up-https-certificates
+
+## Hosting decision after expanded search
+
+- **Business production:** no qualifying no-cost, no-card, no-domain, business-permitted host with an uptime commitment has been verified.
+- **Temporary staging:** GratisVPS is a possible one-year test host, but only after the owner approves the provider and its no-SLA/data-deletion terms.
+- **Phone-only local hosting:** the available standalone APK options either retain the same PRoot namespace failure and unsafe local auto-approval default, or have a non-commercial license and stale/custom native runtime. None is safe to install as-is.
+- **No action taken:** no account created, no provider accepted, no credentials collected, no deployment made, and no live WhatsApp data moved.
