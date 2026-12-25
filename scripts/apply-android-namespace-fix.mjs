@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 export const TARGET_OPENCLAW_VERSION = "2026.12.18";
-const ORIGINAL = String.raw`fs.readlinkSync("/proc/self/ns/pid").match(/^pid:\\[(\\d+)\\]$/u)?.[1]`;
+const ORIGINAL = String.raw`fs.readlinkSync("/proc/self/ns/pid").match(/^pid:\[(\d+)\]$/u)?.[1]`;
 const HELPER = `
 /**
  * Guarded fallback for Linux runtimes whose mounted proc namespace directory
