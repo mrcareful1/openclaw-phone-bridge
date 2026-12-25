@@ -2,7 +2,7 @@
 
 function readInteger(name, fallback, min, max) {
   const raw = process.env[name] ?? String(fallback);
-  if (!/^\d+$/.test(raw)) return null;
+  if (!/^\\d+$/.test(raw)) return null;
   const value = Number(raw);
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
@@ -36,14 +36,13 @@ async function probe(endpoint) {
       signal: controller.signal,
       redirect: "error"
     });
-    const body = (await response.text()).slice(0, 1200);
     return {
       endpoint: endpoint.path,
       meaning: endpoint.meaning,
       reachable: true,
       status: response.status,
       ok: response.ok,
-      body
+      contentType: response.headers.get("content-type")
     };
   } catch (error) {
     return {
@@ -61,7 +60,7 @@ const results = await Promise.all(endpoints.map(probe));
 const ready = results.find(result => result.endpoint === "/readyz");
 const report = {
   target: base,
-  scope: "loopback only; no remote host is contacted",
+  scope: "loopback only; no remote host is contacted; response bodies are never recorded",
   ready: Boolean(ready?.ok),
   checks: results
 };
