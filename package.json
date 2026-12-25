@@ -1,0 +1,13 @@
+{
+  "name": "openclaw-phone-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Free-first local diagnostics and secure connectivity foundation for an Android-hosted OpenClaw Gateway",
+  "scripts": {
+    "check:gateway": "node scripts/check-gateway.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
