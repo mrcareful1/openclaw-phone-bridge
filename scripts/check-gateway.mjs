@@ -20,7 +20,7 @@ if (timeoutMs === null) {
   process.exit(2);
 }
 
-const base = \`http://127.0.0.1:\${port}\`;
+const base = `http://127.0.0.1:\${port}`;
 const endpoints = [
   { path: "/healthz", meaning: "HTTP server liveness" },
   { path: "/startupz", meaning: "Gateway startup completion" },
@@ -31,7 +31,7 @@ async function probe(endpoint) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(\`\${base}\${endpoint.path}\`, {
+    const response = await fetch(`\${base}\${endpoint.path}`, {
       method: "GET",
       signal: controller.signal,
       redirect: "error"
@@ -50,7 +50,7 @@ async function probe(endpoint) {
       endpoint: endpoint.path,
       meaning: endpoint.meaning,
       reachable: false,
-      error: error.name === "AbortError" ? \`Timed out after \${timeoutMs}ms\` : error.message
+      error: error.name === "AbortError" ? `Timed out after \${timeoutMs}ms` : error.message
     };
   } finally {
     clearTimeout(timer);
