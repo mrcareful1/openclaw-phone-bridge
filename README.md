@@ -77,3 +77,9 @@ Do not delete SQLite files, WAL/SHM files, owner records, or lock files; do not 
 The safe next diagnostic is read-only: establish whether /proc/self/ns/pid exists and whether readlink/stat fail with ENOENT or another error, then capture the exact OpenClaw version and bounded Gateway/maintenance error. Any compatibility patch must preserve refusal of a second live Gateway and must be validated against the upstream ownership tests before use.
 
 The original Android state has not been modified by this repository work.
+
+## Read-only Android namespace diagnostic
+
+Run `npm run diagnose:android` in the same Termux/Ubuntu environment where OpenClaw runs. It reports the OpenClaw version and whether `/proc/self/ns/pid` can be read and stat'ed. It does not open the OpenClaw state directory, inspect SQLite files, change configuration, or start/stop processes.
+
+An absent PID namespace link is consistent with the Android kernel issue tracked upstream in [#194345](https://github.com/openclaw/openclaw/issues/194345). The proposed upstream sentinel fix remains a separate change and must not be assumed present in an installed release until verified. Never treat a missing link as proof that two processes share a namespace, and never bypass live-owner refusal.
