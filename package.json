@@ -7,7 +7,9 @@
   "scripts": {
     "check:gateway": "node scripts/check-gateway.mjs",
     "test": "node --test",
-    "diagnose:android": "node scripts/diagnose-android-namespace.mjs"
+    "diagnose:android": "node scripts/diagnose-android-namespace.mjs",
+    "patch:android": "node scripts/apply-android-namespace-fix.mjs",
+    "patch:android:apply": "node scripts/apply-android-namespace-fix.mjs --apply"
   },
   "engines": {
     "node": ">=20"
