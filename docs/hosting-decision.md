@@ -50,3 +50,35 @@ The next viable route must meet all required properties above before deployment 
 
 - Google Cloud Free Tier: https://docs.cloud.google.com/free/docs/free-cloud-features
 - Oracle payment verification requirement: https://docs.oracle.com/en-us/iaas/Content/GSG/Tasks/signingup_topic-Sign_Up_for_Free_Oracle_Cloud_Promotion.htm
+
+
+## Android-only host candidates checked
+
+### mithun50/openclaw-termux (standalone Flutter APK)
+
+- MIT-licensed and has a standalone Flutter APK; its UI offers one-tap setup, gateway start/stop and a foreground service, so the owner would not need to type Termux commands.
+- The app still runs Ubuntu through PRoot and installs OpenClaw inside that environment. Its ProcessManager binds the host `/proc` into the guest. It therefore does not remove the missing `/proc/self/ns/pid` compatibility condition seen in the current Android/PRoot recovery.
+- The audited source does not include the guarded PID-namespace fallback from upstream PR #195664. Its latest published app tag is `v2026.11.28`; its setup installs the OpenClaw npm package dynamically rather than pinning the Android-tested Gateway build.
+- Its Gateway configuration helper defaults `gateway.nodes.pairing.autoApproveLocal` to true when unset. That silently approves local node pairing and conflicts with this project's approval-first requirement. The Android manifest also declares `MANAGE_EXTERNAL_STORAGE`; the app's privacy policy says it is opt-in and should remain off.
+- Its privacy policy states that the app does not collect analytics or telemetry, but that is a developer statement, not an independent security audit.
+
+**Decision:** do not ask the owner to install it as-is. It would reintroduce the same PRoot class of issue and its local auto-approval default must be corrected first.
+
+References:
+- https://github.com/mithun50/openclaw-termux
+- https://github.com/mithun50/openclaw-termux/releases/tag/v2026.11.28
+- https://github.com/mithun50/openclaw-termux/blob/main/flutter_app/lib/services/gateway_service.dart
+- https://github.com/mithun50/openclaw-termux/blob/main/docs/privacy-policy.html
+
+### Yhoanes/openclaw-android
+
+- Claims a native ARM64 Android Gateway with no Termux or PRoot and documents Android Keystore-backed token storage.
+- Its public repository currently documents OpenClaw `v2026.11.13` / app `v2026.12.1-r1`, only a small public commit history, and a minimum 4 GB RAM requirement.
+- Its repository license is BY-NC (non-commercial) with mandatory attribution. Commercial use, bundling or distribution requires written permission. That excludes it for this business deployment.
+- Its documentation also describes custom native shims around PID-namespace and SQLite ownership behaviour; these would need a separate security review before any use.
+
+**Decision:** do not install or adapt it for this project. Its license is incompatible with the intended business use, and the native ownership shims are not independently validated here.
+
+References:
+- https://github.com/Yhoanes/openclaw-android
+- https://yhoanes.github.io/openclaw-android/
