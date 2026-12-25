@@ -61,6 +61,8 @@ test("reports ready only when the readiness endpoint succeeds", async () => {
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(result.stdout);
     assert.equal(report.ready, true);
+    assert.match(report.scope, /response bodies are never recorded/);
+    assert.doesNotMatch(result.stdout, /not ready|"ready"/);
     assert.deepEqual(report.checks.map(check => check.endpoint), [
       "/healthz", "/startupz", "/readyz"
     ]);
