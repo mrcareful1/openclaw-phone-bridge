@@ -158,3 +158,26 @@ References:
 - https://docs.netbird.io/manage/reverse-proxy
 - https://github.com/netbirdio/netbird/blob/main/proxy/server.go
 - https://netbird.io/terms
+
+
+### Vertex Nodes (higher-capacity staging candidate)
+
+Vertex Nodes advertises a no-card Proxmox KVM VPS with 4 GB RAM, 2 vCores, 50 GB NVMe and native IPv6. It requires Discord OAuth and allocates machines subject to regional stock. Public IPv4 is paid; the NetBird peer-mesh design does not require a public IPv4 address.
+
+Its published terms are dated July 2025 and state that services may be modified, suspended or discontinued, and that users are responsible for backups. The current free VPS page does not provide a clear free-tier retention guarantee. Its privacy policy states that personal information is not sold, but the provider's operational history and free-tier durability have not been independently verified.
+
+**Decision:** a possible higher-capacity staging host only. Do not store live WhatsApp sessions or business data there. Do not top up BOLTs or buy IPv4.
+
+References:
+- https://vertexnodes.top/vps
+- https://vertexnodes.top/terms-of-services
+- https://vertexnodes.top/privacy-policy
+
+### Host comparison
+
+| Provider | Free baseline | Account requirement | Durability / trust caveat | Decision |
+|---|---|---|---|---|
+| GratisVPS | 2 vCPU, 2 GB RAM, 40 GB NVMe, 5 TB traffic, one year | Email; no card | Shared infrastructure, no uptime/support commitment, VM and data deleted at term end | Preferred for a clearly time-bounded, low-risk staging test |
+| Vertex Nodes | 2 vCPU, 4 GB RAM, 50 GB NVMe, IPv6 | Discord OAuth; no card | New/niche provider, regional stock limits, no clear free-tier retention guarantee; IPv4 costs extra | Higher-capacity staging alternative only |
+
+Neither provider is approved for live customer conversations or business credentials. The host account and its terms must be approved before provisioning.
