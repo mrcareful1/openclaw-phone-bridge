@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 
 const script = new URL("../scripts/check-gateway.mjs", import.meta.url);
@@ -9,6 +9,21 @@ function runWithEnv(extra) {
   return spawnSync(process.execPath, [script.pathname], {
     encoding: "utf8",
     env: { ...process.env, ...extra }
+  });
+}
+
+function runWithEnvAsync(extra) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script.pathname], {
+      env: { ...process.env, ...extra },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    child.once("error", reject);
+    child.once("close", status => resolve({ status, stdout, stderr }));
   });
 }
 
@@ -39,7 +54,7 @@ test("reports ready only when the readiness endpoint succeeds", async () => {
   const { port } = server.address();
 
   try {
-    const result = runWithEnv({
+    const result = await runWithEnvAsync({
       OPENCLAW_GATEWAY_PORT: String(port),
       OPENCLAW_CHECK_TIMEOUT_MS: "1000"
     });
