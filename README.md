@@ -94,3 +94,12 @@ The installed CLI was previously reported as 2026.12.18. Source inspection of bo
 The separate #212344 maintenance-child metadata fix is merged (merge commit `1931986f737f1056a0d6cf2374d72e9a1a4e9cba`) and is an ancestor of `v2026.12.18`. It addresses a narrower PRoot metadata-read path; it does not establish that Gateway startup succeeds on this device.
 
 The bridge checker and its automated tests are validated on ordinary Linux CI only. The Android/Termux diagnostic still requires execution in the owner's actual OpenClaw environment. No phone-side result is claimed.
+
+
+### Upstream patch evidence update (2026-12-25)
+
+PR #195664 remains open and unmerged. Its proposed change is narrowly guarded: only an `ENOENT` from `/proc/self/ns/pid` combined with a present, stat-able `/proc/self/ns` directory records the shared-namespace sentinel. Other errors such as `EACCES`, or a missing `/proc/self/ns`, remain unknown/unreadable. The PR adds tests for same-boot owner classification, reboot/dead-owner classification, and both negative guards.
+
+The PR discussion now includes a separate Android 16 / PRoot real-device report: the equivalent patch completed Doctor maintenance, brought the Gateway to ready, and still refused a second live Gateway. This is stronger evidence than a source-only hypothesis, but it is not an official merged release and was tested on one device with a locally patched bundle.
+
+The bridge diagnostic now reports the exact filesystem precondition separately: both `readlink` and `stat` of `/proc/self/ns/pid` must return `ENOENT`, while `/proc/self/ns` must stat as a directory. A matching result establishes patch applicability, not that the installed bundle is patched. No installed OpenClaw files or state are modified by this diagnostic.
