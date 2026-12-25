@@ -6,7 +6,8 @@
   "description": "Free-first local diagnostics and secure connectivity foundation for an Android-hosted OpenClaw Gateway",
   "scripts": {
     "check:gateway": "node scripts/check-gateway.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "diagnose:android": "node scripts/diagnose-android-namespace.mjs"
   },
   "engines": {
     "node": ">=20"
