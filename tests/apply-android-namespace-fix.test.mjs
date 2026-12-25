@@ -54,3 +54,61 @@ test("does not treat a partial helper as already patched", () => {
   );
   assert.throws(() => patchSource(partial), /helper already exists/);
 });
+
+test("helper returns the sentinel only for ENOENT with a present proc namespace directory", async () => {
+  const patched = patchSource(fixture).source;
+  const start = patched.indexOf("/**");
+  const end = patched.indexOf("export function readGatewayLockProcessNamespace()");
+  const helper = patched.slice(start, end);
+  const { Script } = await import("node:vm");
+  const calls = [];
+  const sentinel = new Script(`${helper}; readLinuxPidNamespaceInode()`);
+
+  const result = sentinel.runInNewContext({
+    fs: {
+      readlinkSync: () => { throw Object.assign(new Error("missing"), { code: "ENOENT" }); },
+      statSync: path => {
+        calls.push(path);
+        return { isDirectory: () => true };
+      }
+    }
+  });
+  assert.equal(result, "unsupported");
+  assert.deepEqual(calls, ["/proc/self/ns"]);
+});
+
+test("helper preserves permission and missing-proc refusals", async () => {
+  const patched = patchSource(fixture).source;
+  const start = patched.indexOf("/**");
+  const end = patched.indexOf("export function readGatewayLockProcessNamespace()");
+  const helper = patched.slice(start, end);
+  const { Script } = await import("node:vm");
+
+  const permission = new Script(`${helper}; readLinuxPidNamespaceInode()`);
+  assert.throws(() => permission.runInNewContext({
+    fs: {
+      readlinkSync: () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); },
+      statSync: () => { throw new Error("must not probe proc dir after EACCES"); }
+    }
+  }), /denied/);
+
+  const missingProc = new Script(`${helper}; readLinuxPidNamespaceInode()`);
+  assert.throws(() => missingProc.runInNewContext({
+    fs: {
+      readlinkSync: () => { throw Object.assign(new Error("missing"), { code: "ENOENT" }); },
+      statSync: () => { throw Object.assign(new Error("proc missing"), { code: "ENOENT" }); }
+    }
+  }), /proc missing/);
+});
+
+test("helper preserves the real PID namespace inode when the link is readable", async () => {
+  const patched = patchSource(fixture).source;
+  const start = patched.indexOf("/**");
+  const end = patched.indexOf("export function readGatewayLockProcessNamespace()");
+  const helper = patched.slice(start, end);
+  const { Script } = await import("node:vm");
+  const script = new Script(`${helper}; readLinuxPidNamespaceInode()`);
+  assert.equal(script.runInNewContext({
+    fs: { readlinkSync: () => "pid:[12345]" }
+  }), "12345");
+});
