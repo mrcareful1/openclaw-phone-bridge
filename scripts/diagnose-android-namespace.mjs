@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { existsSync, readlinkSync, statSync } from "node:fs";
+import { readlinkSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const namespaceDir = "/proc/self/ns";
