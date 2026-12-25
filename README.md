@@ -85,3 +85,12 @@ The original Android state has not been modified by this repository work.
 Run `npm run diagnose:android` in the same Termux/Ubuntu environment where OpenClaw runs. It reports the OpenClaw version and whether `/proc/self/ns/pid` can be read and stat'ed. It does not open the OpenClaw state directory, inspect SQLite files, change configuration, or start/stop processes.
 
 An absent PID namespace link is consistent with the Android kernel issue tracked upstream in [#194345](https://github.com/openclaw/openclaw/issues/194345). The proposed upstream sentinel fix remains a separate change and must not be assumed present in an installed release until verified. Never treat a missing link as proof that two processes share a namespace, and never bypass live-owner refusal.
+
+
+### Release-source verification (2026-12-25)
+
+The installed CLI was previously reported as 2026.12.18. Source inspection of both tags `v2026.12.18` and `v2026.12.20` shows `readGatewayLockProcessNamespace()` still reads `/proc/self/ns/pid` directly and returns an unknown identity when that read fails. The sentinel proposal in #195664 is not present in either tag. Updating from .18 to .20 is therefore not a verified remedy for a kernel where the PID namespace link is absent.
+
+The separate #212344 maintenance-child metadata fix is merged (merge commit `1931986f737f1056a0d6cf2374d72e9a1a4e9cba`) and is an ancestor of `v2026.12.18`. It addresses a narrower PRoot metadata-read path; it does not establish that Gateway startup succeeds on this device.
+
+The bridge checker and its automated tests are validated on ordinary Linux CI only. The Android/Termux diagnostic still requires execution in the owner's actual OpenClaw environment. No phone-side result is claimed.
