@@ -81,7 +81,7 @@ test("exits nonzero when readiness is unavailable", async () => {
   const { port } = server.address();
 
   try {
-    const result = runWithEnv({
+    const result = await runWithEnvAsync({
       OPENCLAW_GATEWAY_PORT: String(port),
       OPENCLAW_CHECK_TIMEOUT_MS: "1000"
     });
