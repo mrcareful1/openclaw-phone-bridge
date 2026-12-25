@@ -1,0 +1,48 @@
+# OpenClaw Phone Bridge
+
+A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw Gateway while keeping the Gateway under the owner's control.
+
+## Project status
+
+This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+
+## Design goals
+
+- Keep the OpenClaw Gateway local to the owner's device wherever practical.
+- Prefer loopback connectivity on the same device and private-network connectivity for trusted remote devices.
+- Never expose the Gateway publicly without authenticated transport and explicit owner approval.
+- Keep credentials, pairing secrets, tokens, private keys, and personal data out of source control.
+- Preserve OpenClaw's native device pairing and approval model.
+- Avoid paid hosting, subscriptions, and API dependencies by default.
+- Make reconnects and background operation observable without bypassing Android lifecycle or security controls.
+
+## Initial architecture
+
+1. **Android host** — OpenClaw runs in the owner's Android environment (currently Termux/Ubuntu).
+2. **Gateway** — OpenClaw Gateway listens on loopback at `127.0.0.1:18789` when it can start successfully.
+3. **Bridge transport** — a later implementation may provide an authenticated, private-network path from approved devices to the Gateway. It must not create an unauthenticated public endpoint.
+4. **Control and pairing** — device identity, pairing, and approvals remain governed by OpenClaw; the bridge must not silently approve devices or messages.
+
+## Current known constraint
+
+The current Android/Termux environment has a Gateway startup issue associated with PID-namespace ownership detection when `/proc/self/ns/pid` is unavailable. Do not delete OpenClaw state, bypass ownership checks, or claim the Gateway is operational until startup is verified. Track the upstream fix before relying on it.
+
+## Security rules
+
+- Do not commit secrets or real configuration files.
+- Use environment variables or local, ignored configuration for secrets.
+- Do not log message contents, tokens, or private identifiers by default.
+- Do not weaken Gateway authentication, device pairing, or owner approval.
+- No production deployment or external exposure without explicit owner approval.
+
+## Development sequence
+
+1. Document the current environment and constraints.
+2. Establish a safe, reproducible local Gateway startup path.
+3. Implement the smallest authenticated bridge transport.
+4. Add reconnect handling, health checks, and clear diagnostics.
+5. Test on the actual Android device before declaring readiness.
+
+## License
+
+Not yet selected. No license is granted by this README.
