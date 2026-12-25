@@ -29,9 +29,9 @@ The previous local Gateway attempt used Termux/Ubuntu on Android, but that route
 
 No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
 
-## Current known constraint
+## Historical local-host constraint
 
-The current Android/Termux environment has a Gateway startup issue associated with PID-namespace ownership detection when `/proc/self/ns/pid` is unavailable. Do not delete OpenClaw state, bypass ownership checks, or claim the Gateway is operational until startup is verified. Track the upstream fix before relying on it.
+The earlier Android/Termux Gateway attempt encountered a startup failure associated with PID-namespace ownership detection when `/proc/self/ns/pid` was unavailable. That local route is no longer the selected deployment path. Do not treat the earlier diagnosis or compatibility patch as a verified fix for another host, and do not weaken Gateway ownership checks. A new host must be assessed and tested independently before the Gateway is described as operational.
 
 ## Security rules
 
