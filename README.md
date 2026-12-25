@@ -70,7 +70,9 @@ A current upstream report reproduces a second, distinct Android failure mode: wh
 
 Relevant upstream tracking:
 - https://github.com/openclaw/openclaw/issues/194345 documents the missing-PID-namespace maintenance lease refusal and security constraints.
-- https://github.com/openclaw/openclaw/issues/171385 documents the earlier PRoot namespace-probe regression and its readlink fix.
+- https://github.com/openclaw/openclaw/issues/171385 documents the earlier PRoot namespace-probe regression; its readlink fix was merged as #174974.
+- https://github.com/openclaw/openclaw/pull/195664 proposes the kernel-without-PID-namespaces sentinel fix. As checked on 2026-12-25, this PR is still open and unmerged; do not assume it exists in the installed CLI.
+- https://github.com/openclaw/openclaw/pull/212344 is a separate, merged fix for a child metadata read rejecting its own registered offline-maintenance owner when PRoot hides PID namespace links. It does not establish that Gateway startup on this device is fixed.
 
 Do not delete SQLite files, WAL/SHM files, owner records, or lock files; do not kill an unknown PID; do not set an undocumented bypass; and do not treat matching numeric PIDs as proof of ownership. Missing namespace identity must remain distinguishable from a verified shared namespace.
 
