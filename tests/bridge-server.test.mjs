@@ -199,7 +199,8 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
         ? { ...queued, payload: { messages: [{ role: "user", content: "hello" }] } }
         : null;
     },
-    async cancel({ id, deviceId }) { return id === queued.id && deviceId === "device-1"; }
+    async cancel({ id, deviceId }) { return id === queued.id && deviceId === "device-1"; },
+    async purgeTerminal() { return 0; }
   };
   const bridge = createBridgeServer({
     deviceStore: {
@@ -256,6 +257,18 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
   const cancelled = await signedRequest("DELETE", `/v1/offline/outbox/${queued.id}`);
   assert.equal(cancelled.status, 200);
   assert.deepEqual(await cancelled.json(), { ok: true });
+
+  const purgeDenied = await fetch(`${base}/v1/offline/outbox/purge`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+  });
+  assert.equal(purgeDenied.status, 401);
+  const purgeAllowed = await fetch(`${base}/v1/offline/outbox/purge`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ownerToken}` },
+    body: "{}"
+  });
+  assert.equal(purgeAllowed.status, 200);
+  assert.deepEqual(await purgeAllowed.json(), { removed: 0 });
 });
 
 test("offline outbox rejects unsafe payloads and unauthenticated callers", async t => {
@@ -276,7 +289,8 @@ test("offline outbox rejects unsafe payloads and unauthenticated callers", async
       async enqueue() { throw new Error("should_not_enqueue"); },
       async list() { return []; },
       async get() { return null; },
-      async cancel() { return false; }
+      async cancel() { return false; },
+      async purgeTerminal() { return 0; }
     }
   });
   const address = await bridge.listen();
