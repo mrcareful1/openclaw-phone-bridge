@@ -159,6 +159,9 @@ export function assessTrustRisk(input) {
     if (finding.status !== "verified") continue;
 
     if (finding.indicator === "authoritative_fraud_determination") {
+      if (finding.determination !== "final") {
+        throw new TypeError("A fraud determination must be explicitly final.");
+      }
       const supported = linked.some(source =>
         source.type === "regulator" && source.independent === true);
       if (!supported) {
