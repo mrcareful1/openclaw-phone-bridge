@@ -79,6 +79,8 @@ class ConnectorRuntime(
     private val monotonicNanos: () -> Long = { System.nanoTime() }
 ) : AutoCloseable {
     private data class Registered(
+        val connectorId: String,
+        val displayName: String,
         val adapter: ConnectorAdapter,
         val operations: Map<String, ConnectorOperation>
     )
@@ -125,6 +127,8 @@ class ConnectorRuntime(
                 "Connector operation identifiers must be unique"
             }
             adapter.connectorId to Registered(
+                adapter.connectorId,
+                adapter.displayName,
                 adapter,
                 Collections.unmodifiableMap(operations.toMap())
             )
@@ -136,11 +140,11 @@ class ConnectorRuntime(
     }
 
     fun list(): List<Summary> = connectors.values
-        .sortedBy { it.adapter.displayName.lowercase() }
+        .sortedBy { it.displayName.lowercase() }
         .map { registered ->
             Summary(
-                registered.adapter.connectorId,
-                registered.adapter.displayName,
+                registered.connectorId,
+                registered.displayName,
                 Collections.unmodifiableList(registered.operations.values.toList())
             )
         }
