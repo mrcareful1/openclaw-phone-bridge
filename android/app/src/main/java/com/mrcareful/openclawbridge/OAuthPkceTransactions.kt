@@ -38,7 +38,8 @@ class OAuthPkceTransactions(
         val tokenType: String,
         val refreshToken: String? = null,
         val expiresInSeconds: Long? = null,
-        val grantedScopes: List<String>? = null
+        val grantedScopes: List<String>? = null,
+        val refreshTokenExpiresInSeconds: Long? = null
     )
 
     data class VerifiedGrant(
@@ -47,7 +48,8 @@ class OAuthPkceTransactions(
         val accessToken: String,
         val refreshToken: String?,
         val expiresAt: Long?,
-        val grantedScopes: List<String>
+        val grantedScopes: List<String>,
+        val refreshExpiresAt: Long? = null
     )
 
     private data class Pending(
@@ -175,6 +177,10 @@ class OAuthPkceTransactions(
         require(token.expiresInSeconds == null || token.expiresInSeconds in 1L..31_536_000L) {
             "OAuth token expiry is invalid"
         }
+        require(token.refreshTokenExpiresInSeconds == null ||
+            (token.refreshToken != null && token.refreshTokenExpiresInSeconds in 1L..31_536_000L)) {
+            "OAuth refresh token expiry is invalid"
+        }
         val scopes = token.grantedScopes ?: transaction.requestedScopes
         require(scopes.distinct().size == scopes.size && scopes.all { it in transaction.requestedScopes }) {
             "Provider granted scopes outside the requested least-privilege set"
@@ -190,7 +196,11 @@ class OAuthPkceTransactions(
             .digest(subject.toByteArray(StandardCharsets.UTF_8))
         val accountId = providerId + ":" + accountDigest.take(16).joinToString("") { "%02x".format(it) }
         val expiresAt = token.expiresInSeconds?.let { now + it * 1000L }
-        return VerifiedGrant(providerId, accountId, token.accessToken, token.refreshToken, expiresAt, scopes.toList())
+        val refreshExpiresAt = token.refreshTokenExpiresInSeconds?.let { now + it * 1000L }
+        return VerifiedGrant(
+            providerId, accountId, token.accessToken, token.refreshToken,
+            expiresAt, scopes.toList(), refreshExpiresAt
+        )
     }
 
     @Synchronized
