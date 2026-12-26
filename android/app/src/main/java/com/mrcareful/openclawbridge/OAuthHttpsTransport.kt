@@ -42,7 +42,11 @@ class OAuthHttpsTransport(
             "${encode(key)}=${encode(value)}"
         }.toByteArray(StandardCharsets.UTF_8)
         require(body.size <= MAX_REQUEST_BYTES) { "OAuth request exceeded the size limit" }
-        return request(endpoint, "POST", null, body)
+        return try {
+            request(endpoint, "POST", null, body)
+        } finally {
+            body.fill(0)
+        }
     }
 
     fun getBearerJson(endpoint: String, accessToken: String): JSONObject {
@@ -106,7 +110,11 @@ class OAuthHttpsTransport(
                 }
                 output.toByteArray()
             }
-            return JSONObject(String(bytes, StandardCharsets.UTF_8))
+            return try {
+                JSONObject(String(bytes, StandardCharsets.UTF_8))
+            } finally {
+                bytes.fill(0)
+            }
         } finally {
             connection.disconnect()
         }
