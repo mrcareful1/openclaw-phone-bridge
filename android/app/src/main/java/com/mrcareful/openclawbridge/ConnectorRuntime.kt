@@ -96,6 +96,12 @@ class ConnectorRuntime(
         val operations: List<ConnectorOperation>
     )
 
+    constructor(
+        adapters: Collection<ConnectorAdapter>,
+        vault: ConnectorCredentialVault,
+        auditSink: ConnectorAuditSink
+    ) : this(adapters, vault::get, auditSink)
+
     init {
         require(adapters.size <= MAX_CONNECTORS) { "Too many connectors are registered" }
         val entries = adapters.map { adapter ->
