@@ -9,6 +9,7 @@ Implemented in `src/memory-store.mjs`:
 - Mandatory stable subject IDs for contact/business/project memories.
 - Explicit evidence classes and candidate-only creation; approval is a separate operation and must be called only after a trusted owner-authentication layer confirms approval.
 - Versioned corrections with scoped audit history.
+- Authenticated encrypted backup and restore to a separate vault path, with integrity verification before restore and atomic file replacement.
 - Session expiry, sensitivity filtering, dispute marking, and content erasure.
 - Serialized writes within one process, exclusive temporary files, atomic rename, and restrictive file mode.
 - Wrong-key and tamper detection that fails closed.
@@ -19,7 +20,7 @@ Tests in `test/memory-store.test.mjs` cover persistence, plaintext absence, cont
 
 This is an encrypted single-process snapshot prototype, not SQLite or a multi-process transactional database. It rewrites the complete encrypted snapshot on each mutation. It does not yet implement:
 - OS-backed key storage or hardware-backed secrets;
-- encrypted off-host backup, restore drill, or export lifecycle;
+- scheduled/off-host backup rotation, restore drill automation, or export lifecycle;
 - cross-process locking;
 - database migrations or search indexes;
 - authenticated chat/WhatsApp identity integration;
