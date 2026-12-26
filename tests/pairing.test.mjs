@@ -30,10 +30,9 @@ test("requires an explicit trusted owner approval before device registration", a
   const result = await f.manager.approvePairing({
     requestId: request.requestId, pairingCode: request.pairingCode
   });
-  assert.deepEqual(result, {
-    ok: true, device: { id: "device-1", name: "Owner phone", status: "active" },
-    credential: result.credential
-  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.device, { id: "device-1", name: "Owner phone", status: "active" });
+  assert.match(result.credential, /^[A-Za-z0-9_-]{43}$/u);
   assert.equal(f.approvals.length, 1);
   assert.equal(f.added.length, 1);
   assert.equal(f.added[0].name, "Owner phone");
