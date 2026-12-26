@@ -479,10 +479,13 @@ export function createOfflineOutbox({
 
     purgeTerminal({ beforeMs }) {
       return serial(async () => {
-        if (!Number.isSafeInteger(beforeMs) || beforeMs < 0) {
-          throw new TypeError("Purge cutoff must be a valid timestamp.");
+        const nowMs = clock();
+        if (!Number.isSafeInteger(beforeMs) || beforeMs < 0 ||
+            !Number.isSafeInteger(nowMs) || beforeMs > nowMs) {
+          throw new TypeError("Purge cutoff must be a valid timestamp no later than now.");
         }
         const records = await load();
+        expireRecords(records, nowMs);
         const terminal = new Set(["delivered", "failed", "cancelled", "expired"]);
         const retained = records.filter(record =>
           !terminal.has(record.status) || record.expiresAt + MAX_TTL_MS > beforeMs
