@@ -200,4 +200,14 @@ class OAuthHttpsTransportTest {
         assertEquals("keep-this-refresh", fallback.refreshToken)
     }
 
+    @Test fun rejectsUnrecognizedCredentialFieldsInPublicOAuthRequests() {
+        try {
+            OAuthHttpsTransport().postForm(
+                "https://oauth.example.test/token",
+                mapOf("password" to "not-allowed")
+            )
+            fail("Only standard public OAuth fields may be sent")
+        } catch (_: IllegalArgumentException) {}
+    }
+
 }
