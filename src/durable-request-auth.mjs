@@ -20,7 +20,7 @@ export async function verifyRequestDurable(input, { nowMs = Date.now(), replaySt
     deviceId,
     nonce: input.nonce,
     nowMs,
-    expiresAt: input.timestamp + REQUEST_AUTH_MAX_SKEW_MS
+    expiresAt: nowMs + REQUEST_AUTH_MAX_SKEW_MS
   });
   return claim.ok ? { ok: true } : claim;
 }
