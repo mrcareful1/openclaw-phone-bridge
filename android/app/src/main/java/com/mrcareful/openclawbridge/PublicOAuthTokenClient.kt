@@ -36,7 +36,8 @@ class PublicOAuthTokenClient(
             tokenType = tokenType,
             refreshToken = refreshToken,
             expiresInSeconds = expiresIn,
-            grantedScopes = scopes
+            grantedScopes = scopes,
+            refreshTokenExpiresInSeconds = optionalLong(response, "refresh_token_expires_in")
         )
     }
 
@@ -63,7 +64,8 @@ class PublicOAuthTokenClient(
             refreshToken = optionalString(response, "refresh_token") ?: refreshToken,
             expiresInSeconds = optionalLong(response, "expires_in"),
             grantedScopes = optionalString(response, "scope")?.split(Regex("[,\\s]+"))
-                ?.filter { it.isNotBlank() }
+                ?.filter { it.isNotBlank() },
+            refreshTokenExpiresInSeconds = optionalLong(response, "refresh_token_expires_in")
         )
     }
 
