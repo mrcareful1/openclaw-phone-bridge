@@ -85,4 +85,13 @@ class OAuthProviderRegistryTest {
         } catch (_: IllegalArgumentException) {}
     }
 
+    @Test fun rejectsTokenEndpointsWithQueryParameters() {
+        try {
+            OAuthProviderRegistry(listOf(provider(
+                tokenEndpointUrl = "https://identity.example.test/token?api_key=embedded"
+            )))
+            fail("Token endpoint query parameters must be rejected")
+        } catch (_: IllegalArgumentException) {}
+    }
+
 }
