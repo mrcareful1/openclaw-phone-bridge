@@ -126,4 +126,39 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
         }
         assertTrue("Missing key must not silently orphan existing encrypted records", rejected)
     }
+    fun testProviderVerifiedOAuthGrantIsStoredOnlyInEncryptedVault() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { exchange ->
+                assertEquals("synthetic-code", exchange.code)
+                assertEquals(43, exchange.codeVerifier.length)
+                OAuthPkceTransactions.TokenResponse(
+                    "synthetic-access-token", "Bearer", "synthetic-refresh-token", 3600L, scopes
+                )
+            },
+            { "synthetic-provider-subject" }
+        )
+
+        val stored = vault.get(metadata.connectorId, metadata.accountId)!!
+        assertEquals("synthetic-access-token", stored.getString("access_token"))
+        assertEquals("synthetic-refresh-token", stored.getString("refresh_token"))
+        val preferences = appContext.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
+        val persistedValues = preferences.all.values.joinToString()
+        assertFalse(persistedValues.contains("synthetic-access-token"))
+        assertFalse(persistedValues.contains("synthetic-refresh-token"))
+    }
+
 }
