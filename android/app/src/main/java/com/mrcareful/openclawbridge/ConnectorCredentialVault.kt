@@ -49,7 +49,7 @@ class ConnectorCredentialVault(
 
             val storageKey = storageKey(connectorId, accountId)
             val previous = preferences.getString(storageKey, null)?.let {
-                decryptRecord(it, connectorId, accountId)
+                decryptRecord(it, storageKey, connectorId, accountId)
             }
             val createdAt = previous?.optLong("createdAt")?.takeIf { it > 0L } ?: now
             val record = JSONObject()
@@ -60,7 +60,7 @@ class ConnectorCredentialVault(
                 .put("updatedAt", now)
                 .put("credential", credentialCopy)
 
-            val encrypted = encryptRecord(record, connectorId, accountId)
+            val encrypted = encryptRecord(record, storageKey)
             check(preferences.edit().putString(storageKey, encrypted).commit()) {
                 "Could not persist encrypted connector credential"
             }
@@ -72,7 +72,7 @@ class ConnectorCredentialVault(
         validateId(accountId, "accountId")
         val encrypted = preferences.getString(storageKey(connectorId, accountId), null)
             ?: return@synchronized null
-        val record = decryptRecord(encrypted, connectorId, accountId)
+        val record = decryptRecord(encrypted, storageKey(connectorId, accountId), connectorId, accountId)
         JSONObject(record.getJSONObject("credential").toString())
     }
 
@@ -81,7 +81,7 @@ class ConnectorCredentialVault(
         keys.map { key ->
             val encrypted = preferences.getString(key, null)
                 ?: throw IllegalStateException("Connector vault record is missing")
-            val record = decryptRecord(encrypted, expectedConnectorId = null, expectedAccountId = null)
+            val record = decryptRecord(encrypted, key, expectedConnectorId = null, expectedAccountId = null)
             Metadata(
                 connectorId = record.getString("connectorId"),
                 accountId = record.getString("accountId"),
@@ -108,12 +108,12 @@ class ConnectorCredentialVault(
     /** Removes all connector records and the dedicated connector-vault key. */
     fun clearAll() = synchronized(LOCK) {
         val editor = preferences.edit()
-        preferences.all.keys.filter { it.startsWith(RECORD_PREFIX) }.forEach(editor::remove)
+        preferences.all.keys.filter { it.startsWith(RECORD_PREFIX) }.forEach { editor.remove(it) }
         check(editor.commit()) { "Could not clear connector credential records" }
         deleteKeyIfPresent()
     }
 
-    private fun encryptRecord(record: JSONObject, connectorId: String, accountId: String): String {
+    private fun encryptRecord(record: JSONObject, storageKey: String): String {
         val plaintext = record.toString().toByteArray(Charsets.UTF_8)
         require(plaintext.size <= MAX_CREDENTIAL_BYTES + MAX_RECORD_OVERHEAD) {
             "Credential record exceeds the vault size limit"
@@ -121,7 +121,7 @@ class ConnectorCredentialVault(
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            cipher.updateAAD(associatedData(connectorId, accountId))
+            cipher.updateAAD(associatedData(storageKey))
             val ciphertext = cipher.doFinal(plaintext)
             return JSONObject()
                 .put("version", VERSION)
@@ -135,6 +135,7 @@ class ConnectorCredentialVault(
 
     private fun decryptRecord(
         encrypted: String,
+        storageKey: String,
         expectedConnectorId: String?,
         expectedAccountId: String?
     ): JSONObject {
@@ -149,20 +150,7 @@ class ConnectorCredentialVault(
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        if (expectedConnectorId != null && expectedAccountId != null) {
-            cipher.updateAAD(associatedData(expectedConnectorId, expectedAccountId))
-        } else {
-            // The record's identifiers are authenticated by the AAD. Metadata
-            // enumeration first decrypts using the identifiers stored in the
-            // encrypted payload only after a bounded, unauthenticated header
-            // read is available; use the dedicated envelope fields below.
-            val connectorId = envelope.optString("connectorId")
-            val accountId = envelope.optString("accountId")
-            require(connectorId.isNotBlank() && accountId.isNotBlank()) {
-                "Connector vault record is missing authenticated index fields"
-            }
-            cipher.updateAAD(associatedData(connectorId, accountId))
-        }
+        cipher.updateAAD(associatedData(storageKey))
         val plaintext = cipher.doFinal(ciphertext)
         return try {
             val record = JSONObject(String(plaintext, Charsets.UTF_8))
@@ -212,8 +200,8 @@ class ConnectorCredentialVault(
         if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
     }
 
-    private fun associatedData(connectorId: String, accountId: String): ByteArray =
-        "$AAD_VERSION:$connectorId:$accountId".toByteArray(Charsets.UTF_8)
+    private fun associatedData(storageKey: String): ByteArray =
+        "$AAD_VERSION:$storageKey".toByteArray(Charsets.UTF_8)
 
     private fun storageKey(connectorId: String, accountId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
