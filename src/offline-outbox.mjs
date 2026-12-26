@@ -235,6 +235,19 @@ export function createOfflineOutbox({
     await atomicWrite(path, serialized);
   }
 
+  function expireRecords(records, nowMs) {
+    let changed = false;
+    for (const record of records) {
+      if (record.expiresAt <= nowMs && ["queued", "unknown"].includes(record.status)) {
+        record.status = "expired";
+        record.updatedAt = nowMs;
+        delete record.payload;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function metadata(record) {
     return Object.freeze({
       id: record.id,
@@ -275,6 +288,8 @@ export function createOfflineOutbox({
           throw new TypeError("Outbox time or expiry is invalid.");
         }
         const records = await load();
+        const expired = expireRecords(records, nowMs);
+        if (expired) await save(records);
         const payloadHash = hashPayload(payload);
         const duplicate = records.find(record =>
           record.deviceId === deviceId && record.idempotencyKey === idempotencyKey
@@ -317,15 +332,7 @@ export function createOfflineOutbox({
           throw new TypeError("deviceId is invalid.");
         }
         const records = await load();
-        let changed = false;
-        for (const record of records) {
-          if (record.expiresAt <= nowMs && ["queued", "unknown"].includes(record.status)) {
-            record.status = "expired";
-            record.updatedAt = nowMs;
-            delete record.payload;
-            changed = true;
-          }
-        }
+        const changed = expireRecords(records, nowMs);
         if (changed) await save(records);
         return records
           .filter(record => deviceId === undefined || record.deviceId === deviceId)
@@ -349,15 +356,7 @@ export function createOfflineOutbox({
       return serial(async () => {
         if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         const records = await load();
-        let changed = false;
-        for (const record of records) {
-          if (record.expiresAt <= nowMs && ["queued", "unknown"].includes(record.status)) {
-            record.status = "expired";
-            record.updatedAt = nowMs;
-            delete record.payload;
-            changed = true;
-          }
-        }
+        const changed = expireRecords(records, nowMs);
         const next = records
           .filter(record => record.status === "queued" && record.expiresAt > nowMs)
           .sort((a, b) => a.createdAt - b.createdAt)[0];
@@ -467,6 +466,22 @@ export function createOfflineOutbox({
         delete record.payload;
         await save(records);
         return true;
+      });
+    },
+
+    purgeTerminal({ beforeMs }) {
+      return serial(async () => {
+        if (!Number.isSafeInteger(beforeMs) || beforeMs < 0) {
+          throw new TypeError("Purge cutoff must be a valid timestamp.");
+        }
+        const records = await load();
+        const terminal = new Set(["delivered", "failed", "cancelled", "expired"]);
+        const retained = records.filter(record =>
+          !terminal.has(record.status) || record.expiresAt + MAX_TTL_MS > beforeMs
+        );
+        const removed = records.length - retained.length;
+        if (removed) await save(retained);
+        return removed;
       });
     },
 
