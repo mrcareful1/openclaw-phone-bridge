@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, readFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 const MAX_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const LOCK_WAIT_MS = 5_000;
+const LOCK_POLL_MS = 20;
 const locks = new Map();
 
 function assertText(value, label, max = 256) {
@@ -36,9 +38,49 @@ function hashEvent(event) {
   return createHash("sha256").update(canonical(event)).digest("hex");
 }
 
+async function withFileLock(path, task) {
+  const lockPath = `${path}.lock`;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const startedAt = Date.now();
+  let acquired = false;
+
+  while (!acquired) {
+    try {
+      // mkdir is atomic across independent Node processes on the same filesystem.
+      await mkdir(lockPath, { mode: 0o700 });
+      acquired = true;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (Date.now() - startedAt >= LOCK_WAIT_MS) {
+        throw new Error(
+          "Approval journal is locked by another process or has a stale lock; refusing concurrent access. " +
+          `Inspect ${lockPath} and remove it only after confirming no journal writer is active.`
+        );
+      }
+      await new Promise(resolveWait => setTimeout(resolveWait, LOCK_POLL_MS));
+    }
+  }
+
+  try {
+    await writeFile(
+      `${lockPath}/owner.json`,
+      JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }),
+      { flag: "wx", mode: 0o600 }
+    );
+    return await task();
+  } finally {
+    // A hard process termination leaves the lock behind. Recovery is deliberately
+    // manual and fail-closed; never guess whether a PID is still the lock owner.
+    await rm(lockPath, { recursive: true, force: true });
+  }
+}
+
 function withLock(path, task) {
   const previous = locks.get(path) ?? Promise.resolve();
-  const current = previous.then(task, task);
+  const current = previous.then(
+    () => withFileLock(path, task),
+    () => withFileLock(path, task)
+  );
   locks.set(path, current.catch(() => {}));
   return current;
 }
@@ -52,8 +94,8 @@ async function readVerified(path) {
     throw error;
   }
   if (!content) return [];
-  if (!content.endsWith("\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
-  const lines = content.trimEnd().split("\n");
+  if (!content.endsWith("\\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
+  const lines = content.trimEnd().split("\\n");
   const events = [];
   let previousHash = "0".repeat(64);
   for (let index = 0; index < lines.length; index += 1) {
@@ -73,17 +115,16 @@ async function readVerified(path) {
 }
 
 async function appendVerified(path, events, event) {
-  // Re-read the final record's verified hash so the chain is anchored to stored bytes.
   let lastHash = "0".repeat(64);
   if (events.length) {
     const content = await readFile(path, "utf8");
-    lastHash = JSON.parse(content.trimEnd().split("\n").at(-1)).hash;
+    lastHash = JSON.parse(content.trimEnd().split("\\n").at(-1)).hash;
   }
   const sequence = events.length + 1;
   const record = { sequence, previousHash: lastHash, event, hash: hashEvent({ sequence, previousHash: lastHash, event }) };
   const handle = await open(path, "a", 0o600);
   try {
-    await handle.writeFile(`${JSON.stringify(record)}\n`, "utf8");
+    await handle.writeFile(`${JSON.stringify(record)}\\n`, "utf8");
     await handle.sync();
   } finally {
     await handle.close();
