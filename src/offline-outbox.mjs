@@ -57,12 +57,12 @@ function hashPayload(payload) {
   return createHash("sha256").update(canonical(payload)).digest("hex");
 }
 
-function seal(records, key) {
+function seal(records, key, aad) {
   const nonce = randomBytes(NONCE_BYTES);
   const plaintext = Buffer.from(JSON.stringify(records), "utf8");
   try {
     const cipher = createCipheriv("aes-256-gcm", key, nonce);
-    cipher.setAAD(Buffer.from(FORMAT));
+    cipher.setAAD(aad);
     const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
     try {
       return JSON.stringify({
@@ -80,7 +80,7 @@ function seal(records, key) {
   }
 }
 
-function unseal(serialized, key) {
+function unseal(serialized, key, aad) {
   if (Buffer.byteLength(serialized) > MAX_FILE_BYTES) {
     throw new Error("Offline outbox file exceeds the size limit.");
   }
@@ -100,7 +100,7 @@ function unseal(serialized, key) {
   }
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, nonce);
-    decipher.setAAD(Buffer.from(FORMAT));
+    decipher.setAAD(aad);
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     try {
@@ -215,7 +215,7 @@ export function createOfflineOutbox({
         throw new Error("Offline outbox permissions are too broad; expected mode 0600.");
       }
       if (info.size > MAX_FILE_BYTES) throw new Error("Offline outbox exceeds its file size limit.");
-      records = unseal(await readFile(path, "utf8"), key);
+      records = unseal(await readFile(path, "utf8"), key, Buffer.from(`${FORMAT}:${path}`));
     } catch (error) {
       if (error.code === "ENOENT") return [];
       throw error;
@@ -237,7 +237,7 @@ export function createOfflineOutbox({
   }
 
   async function save(records) {
-    const serialized = seal(records, key);
+    const serialized = seal(records, key, Buffer.from(`${FORMAT}:${path}`));
     if (Buffer.byteLength(serialized) > MAX_FILE_BYTES) {
       throw new Error("Offline outbox reached its encrypted storage limit.");
     }
