@@ -274,7 +274,7 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
 
     fun testReadOnlyConnectorRuntimeUsesEncryptedVaultAndHidesRefreshToken() {
         val connectorId = "sample-provider"
-        val accountId = "sample-provider:owner-hash"
+        val accountId = "sample-provider:" + "b".repeat(32)
         vault.put(
             connectorId,
             accountId,
