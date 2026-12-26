@@ -19,6 +19,10 @@ jobs:
           node-version: 24
       - name: Check JavaScript syntax
         run: |
+          node --check src/endpoint-policy.mjs
+          node --check src/pairing-gate.mjs
+          node --check tests/endpoint-policy.test.mjs
+          node --check tests/pairing-gate.test.mjs
           node --check scripts/check-gateway.mjs
           node --check scripts/diagnose-android-namespace.mjs
           node --check scripts/apply-android-namespace-fix.mjs
