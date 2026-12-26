@@ -1,32 +1,26 @@
 package com.mrcareful.openclawbridge
 
 import android.content.Context
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import android.test.InstrumentationTestCase
 import org.json.JSONObject
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.junit.runner.RunWith
 import java.security.KeyStore
 
-@RunWith(AndroidJUnit4::class)
-class ConnectorCredentialVaultTest {
-    private val context: Context
-        get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val vault = ConnectorCredentialVault(context)
+class ConnectorCredentialVaultTest : InstrumentationTestCase() {
+    private lateinit var appContext: Context
+    private lateinit var vault: ConnectorCredentialVault
 
-    @After
-    fun cleanUp() {
-        vault.clearAll()
+    override fun setUp() {
+        super.setUp()
+        appContext = instrumentation.targetContext
+        vault = ConnectorCredentialVault(appContext)
     }
 
-    @Test
-    fun encryptsCredentialsAtRestAndScopesRetrievalByConnectorAndAccount() {
+    override fun tearDown() {
+        vault.clearAll()
+        super.tearDown()
+    }
+
+    fun testEncryptsCredentialsAtRestAndScopesRetrievalByConnectorAndAccount() {
         val credential = JSONObject()
             .put("access_token", "synthetic-access-secret")
             .put("refresh_token", "synthetic-refresh-secret")
@@ -35,14 +29,13 @@ class ConnectorCredentialVaultTest {
         assertEquals(credential.toString(), vault.get("gmail", "owner-primary").toString())
         assertNull(vault.get("gmail", "different-account"))
 
-        val preferences = context.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
+        val preferences = appContext.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
         val storedValues = preferences.all.values.joinToString()
         assertFalse(storedValues.contains("synthetic-access-secret"))
         assertFalse(storedValues.contains("synthetic-refresh-secret"))
     }
 
-    @Test
-    fun keepsConnectorAccountsIndependentAndListsMetadataOnly() {
+    fun testKeepsConnectorAccountsIndependentAndListsMetadataOnly() {
         vault.put("gmail", "account-a", JSONObject().put("token", "secret-a"))
         vault.put("calendar", "account-a", JSONObject().put("token", "secret-b"))
         vault.put("gmail", "account-b", JSONObject().put("token", "secret-c"))
@@ -54,10 +47,9 @@ class ConnectorCredentialVaultTest {
         assertFalse(metadata.toString().contains("secret-"))
     }
 
-    @Test
-    fun updatesOneAccountWithoutChangingItsCreationTime() {
+    fun testUpdatesOneAccountWithoutChangingItsCreationTime() {
         var now = 1000L
-        val timedVault = ConnectorCredentialVault(context) { now }
+        val timedVault = ConnectorCredentialVault(appContext) { now }
         timedVault.clearAll()
         val first = timedVault.put("drive", "owner", JSONObject().put("token", "old"))
         now = 2000L
@@ -69,8 +61,7 @@ class ConnectorCredentialVaultTest {
         timedVault.clearAll()
     }
 
-    @Test
-    fun revokesOnlyTheSelectedAccountAndDeletesKeyAfterLastRecord() {
+    fun testRevokesOnlyTheSelectedAccountAndDeletesKeyAfterLastRecord() {
         vault.put("gmail", "account-a", JSONObject().put("token", "a"))
         vault.put("gmail", "account-b", JSONObject().put("token", "b"))
         assertTrue(vault.revoke("gmail", "account-a"))
@@ -83,10 +74,9 @@ class ConnectorCredentialVaultTest {
         assertFalse(keyStore.containsAlias("openclaw-connector-vault-master-v1"))
     }
 
-    @Test
-    fun detectsCiphertextTamperingAndDoesNotReturnCorruptedData() {
+    fun testDetectsCiphertextTamperingAndDoesNotReturnCorruptedData() {
         vault.put("contacts", "owner", JSONObject().put("token", "tamper-test"))
-        val preferences = context.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
+        val preferences = appContext.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
         val key = preferences.all.keys.single()
         val original = preferences.getString(key, null)!!
         val envelope = JSONObject(original)
@@ -104,8 +94,7 @@ class ConnectorCredentialVaultTest {
         assertTrue("Tampered ciphertext must fail authenticated decryption", rejected)
     }
 
-    @Test
-    fun rejectsInvalidIdentifiersAndOversizedPayloads() {
+    fun testRejectsInvalidIdentifiersAndOversizedPayloads() {
         var invalidIdRejected = false
         try {
             vault.put("../gmail", "owner", JSONObject().put("token", "x"))
@@ -124,8 +113,7 @@ class ConnectorCredentialVaultTest {
         assertTrue(sizeRejected)
     }
 
-    @Test
-    fun refusesToReplaceAMissingKeyWhileEncryptedRecordsRemain() {
+    fun testRefusesToReplaceAMissingKeyWhileEncryptedRecordsRemain() {
         vault.put("drive", "owner", JSONObject().put("token", "keep-safe"))
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         keyStore.deleteEntry("openclaw-connector-vault-master-v1")
