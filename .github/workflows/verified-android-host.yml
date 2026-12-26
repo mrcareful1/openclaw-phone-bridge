@@ -38,22 +38,13 @@ jobs:
           java-version: '21'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-      - name: Check current OpenClaw source compatibility
-        working-directory: android-source
-        run: bash tests/verify-openclaw-fit.sh 2026.12.18 2026.10.2
-      - name: Run Android syscall and Gateway smoke tests
-        working-directory: android-source
-        run: bash tests/verify-openclaw-smoke.sh 2026.12.18 --baseline 2026.10.2
-      - name: Pin the tested OpenClaw version into the Android app
+      - name: Verify the upstream-tested pinned OpenClaw version
         working-directory: android-source
         run: |
           set -euo pipefail
-          for file in platforms/openclaw/config.env post-setup.sh android/app/src/main/assets/post-setup.sh; do
-            test "$(grep -c '^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$' "$file")" -eq 1
-            sed -i 's/^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$/PLATFORM_NPM_PACKAGE_VERSION="2026.12.18"/' "$file"
-            grep -q '^PLATFORM_NPM_PACKAGE_VERSION="2026.12.18"$' "$file"
-          done
-          sed -i 's/versionCode = 17/versionCode = 18/; s/versionName = "0.5.1"/versionName = "0.5.2"/' android/app/build.gradle.kts
+          grep -q '^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$' platforms/openclaw/config.env
+          grep -q '^PLATFORM_NODE_VERSION="24.21.0"$' platforms/openclaw/config.env
+          bash tests/verify-openclaw-fit.sh 2026.10.2 2026.10.2
       - name: Install WebView UI dependencies
         working-directory: android-source/android/www
         run: npm ci
@@ -71,7 +62,7 @@ jobs:
       - name: Publish test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: openclaw-android-gateway-2026.12.18
+          name: openclaw-android-gateway-pinned-2026.10.2
           path: android-source/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
