@@ -46,6 +46,7 @@ object OAuthCallbackRouter {
             if (!sameEndpoint(callback, current.redirect) ||
                 callback.rawFragment != null || callback.rawUserInfo != null) return false
             val parameters = parseQuery(callback.rawQuery ?: return false) ?: return false
+            if (parameters.values.any { it.size != 1 }) return false
             val states = parameters["state"].orEmpty()
             val codes = parameters["code"].orEmpty()
             val errors = parameters["error"].orEmpty()
