@@ -273,3 +273,28 @@ These are required product capabilities for the OpenClaw inbox layer. They are a
 - **Connector boundary:** use supported official APIs or explicitly authorized integrations. The Android background host alone does not grant access to WhatsApp or other inboxes. Connector permissions, account authentication, provider policy, and actual message-send capability must be verified separately.
 
 **Verification required before release:** test foreground/background transitions, screen-off operation, Doze and battery restrictions, reboot recovery, network loss/reconnect, burst batches, sustained queues, per-thread ordering, duplicate suppression, owner typing/edit races, provider throttling, and graceful recovery after process death on the owner's actual Android device. Report measured limits and known interruptions; do not describe the system as always-on or unlimited.
+
+
+## Owner workflow learning and graduated autonomy
+
+The assistant should learn the owner's working methods over time and take over familiar routine work safely, rather than repeatedly asking for instructions. This is a core product requirement, not an optional personality feature.
+
+### Learning loop
+1. **Observe with permission:** learn from messages, edits, choices, corrections, task outcomes, and repeated workflows only through explicitly connected and authorized sources. Do not silently inspect unrelated personal data.
+2. **Separate facts from inference:** retain confirmed owner preferences and procedures separately from tentative hypotheses. Record confidence, evidence, scope, and last-confirmed time. Never convert a one-off action into a universal rule.
+3. **Build reusable procedures:** identify recurring tasks, prerequisites, decision points, approved wording, exceptions, and completion checks. Keep procedures versioned and traceable to the observations/corrections that support them.
+4. **Learn from correction:** treat explicit corrections as high-priority evidence; update the relevant procedure, check for conflicting older rules, and avoid repeating the same error.
+5. **Test before delegation:** run new or changed procedures in preview/shadow mode where practical, compare proposed actions with owner decisions, and measure error/exception rates.
+6. **Graduate autonomy by risk:** automatically perform well-understood, reversible, low-impact tasks within granted scope. Require approval for financial commitments, purchases, public posts, sensitive disclosures, deleting data, changing security settings, contacting new people in consequential contexts, or any irreversible action.
+7. **Escalate intelligently:** ask one concise question only when an unresolved ambiguity materially affects the outcome. Otherwise use a documented safe default and state uncertainty when needed.
+8. **Audit and rollback:** maintain an owner-visible action log, explain why an action was taken, preserve before/after state where possible, and provide a safe undo path for reversible changes.
+
+### Memory and identity boundaries
+- Keep the owner's preferences, each contact's facts, business knowledge, and project-specific instructions in distinct scopes; never blend one person's history with another's.
+- Respect source permissions, retention controls, deletion requests, and platform policies. Do not infer sensitive personal attributes or build hidden profiles.
+- Do not learn credentials, secrets, or authentication codes as reusable behavioural memory.
+- Distinguish observed behaviour, explicit instruction, inferred preference, and externally verified fact.
+- Allow the owner to inspect, correct, export, pause, and reset learned procedures and autonomy permissions.
+
+### Independence standard
+Success means fewer interruptions and less owner effort while preserving the owner's intent and control. The system should proactively prepare and complete the next safe step in an established workflow; it must not claim to know the owner's intent when evidence is insufficient. Autonomy must be demonstrated by tests of task accuracy, exception handling, idempotency, permission boundaries, recovery, and rollback—not by a claim that the model is intelligent.
