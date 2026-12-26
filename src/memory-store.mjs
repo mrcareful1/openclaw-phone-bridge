@@ -175,8 +175,6 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         const existing = records.filter(item => item.scope === scope &&
           item.subjectId === subjectId && item.key === memoryKey && item.status !== "deleted");
         const version = existing.reduce((max, item) => Math.max(max, item.version), 0) + 1;
-        const current = existing.find(item => item.status === "approved" || item.status === "candidate");
-        if (current) current.status = "superseded";
         const record = {
           id: randomUUID(), scope, subjectId, key: memoryKey, value, evidence, status,
           sourceType, sourceRef, createdAt: new Date(now()).toISOString(), expiresAt,
@@ -195,6 +193,11 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         const records = await load();
         const record = records.find(item => item.id === id);
         if (!record || record.status !== "candidate" || record.evidence !== "owner-confirmed" ||\n            (record.scope === "session" && record.expiresAt <= now())) return null;
+        for (const previous of records) {
+          if (previous.id !== record.id && previous.scope === record.scope &&
+              previous.subjectId === record.subjectId && previous.key === record.key &&
+              previous.status === "approved") previous.status = "superseded";
+        }
         record.status = "approved";
         record.approvedBy = approvedBy;
         await save(records);
