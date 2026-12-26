@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { signRequest } from "../src/request-auth.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 
@@ -244,7 +244,7 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
   assert.equal(accepted.status, 202);
   assert.equal(enqueueArgs.deviceId, "device-1");
   assert.equal(enqueueArgs.payload.model, "openclaw/default");
-  assert.equal(enqueueArgs.payload.user, "phone-bridge:device-session");
+  assert.equal(enqueueArgs.payload.user, `phone-bridge:${createHash("sha256").update("device-1", "utf8").digest("hex")}`);
   assert.equal(enqueueArgs.payload.messages[0].content, "hello offline");
 
   const list = await signedRequest("GET", "/v1/offline/outbox");
