@@ -49,7 +49,7 @@ class MainActivity : Activity() {
                     worker.execute {
                         val result = runCatching { task(captured) }.fold(
                             onSuccess = { it },
-                            onFailure = { "Error: \${it.message ?: it.javaClass.simpleName}" }
+                            onFailure = { "Error: ${it.message ?: it.javaClass.simpleName}" }
                         )
                         runOnUiThread {
                             status.text = result
@@ -79,7 +79,7 @@ class MainActivity : Activity() {
                 requestIdInput.setText(challenge.requestId)
                 codeInput.setText(challenge.pairingCode)
             }
-            "Pairing request created. Approve this device in the owner console.\n\nRequest ID: \${challenge.requestId}\nPairing code: \${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
+            "Pairing request created. Approve this device in the owner console.\n\nRequest ID: ${challenge.requestId}\nPairing code: ${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
         }
 
         content.addView(heading("2. Claim after owner approval"))
@@ -98,7 +98,7 @@ class MainActivity : Activity() {
 
         content.addView(heading("3. Connect to OpenClaw"))
         action("Check bridge and Gateway status") {
-            "Bridge authenticated. Gateway: \${api.status()}"
+            "Bridge authenticated. Gateway: ${api.status()}"
         }
         content.addView(heading("Send a message"))
         messageInput = field("Message to OpenClaw", singleLine = false)
