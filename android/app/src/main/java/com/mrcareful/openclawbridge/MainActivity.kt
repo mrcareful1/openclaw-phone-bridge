@@ -246,9 +246,9 @@ class MainActivity : Activity() {
                     runOnUiThread { queueIdInput.setText(foundId) }
                     val queueState = item.optString("status")
                     if (pendingQueueUnknown) {
-                        "Delivery outcome is unknown. Check conversation history before resolving it; do not resend automatically.\\nQueue ID: $foundId"
+                        "Delivery outcome is unknown. Check conversation history before resolving it; do not resend automatically.\nQueue ID: $foundId"
                     } else {
-                        "An earlier message is still $queueState. Refresh its status before sending another message.\\nQueue ID: $foundId"
+                        "An earlier message is still $queueState. Refresh its status before sending another message.\nQueue ID: $foundId"
                     }
                 }
             }
