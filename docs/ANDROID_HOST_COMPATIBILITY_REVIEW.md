@@ -129,3 +129,20 @@ This confirms that simply changing the OpenClaw version pin to 2026.12.21 would 
 ### Previously published CI artifacts
 
 Earlier workflow runs published short-lived debug APK artifacts before the upload step was removed. Those historical artifacts may remain downloadable until their GitHub retention expiry (the checked artifacts were due to expire 2027-01-02). They are obsolete OpenClaw 2026.10.2 builds and must not be installed or treated as supported releases. The current workflow no longer publishes APK artifacts.
+
+## No-Termux route and official Android app distinction: 2026-12-26
+
+The official OpenClaw Android app is a **companion node**, not a Gateway host. Official documentation requires a running Gateway on macOS, Linux, or Windows/WSL2. Installing the official Android app alone will not solve this phone-hosting problem.
+
+The community AidanPark Claw app is a separate no-Termux host option. Its current repository documentation describes:
+- a bundled terminal and WebView dashboard, with setup performed inside the app;
+- an independent app-private installation that does not alter an existing Termux setup;
+- approximately 2 GB of free storage required;
+- a shared default Gateway port (18789) between the app and Termux, so only one may run at a time;
+- an OpenClaw core pin at 2026.10.2 and Node.js 24.21.0, with updates guarded by the project rather than arbitrary `openclaw update`.
+
+The app is therefore a possible separate fresh-install environment, but it is not a safe drop-in migration for the existing Ubuntu/Termux workspace. Its app-private state is separate, and the Android migration issue remains open. Installing it alongside the existing setup would require a controlled data-export/restore and one-Gateway-at-a-time test; neither has been performed. No APK installation is authorised or claimed.
+
+The official OpenClaw Android companion documentation is at https://docs.openclaw.ai/platforms/android. The community host source and its compatibility/version pin are documented at https://github.com/AidanPark/openclaw-android. Its no-Termux mode is still an embedded terminal/runtime; it removes the separate Termux app requirement, not the underlying terminal environment.
+
+**Updated route assessment:** Do not switch the existing owner installation to the official companion app expecting a local Gateway. Keep the community Claw app as a potential parallel, isolated test only after a recoverable backup of current state is available and the user explicitly approves the phone-side install. The existing Gateway and owner data remain untouched.
