@@ -194,6 +194,9 @@ class OAuthPkceTransactions(
     }
 
     @Synchronized
+    fun cancel(state: String): Boolean = pending.remove(state) != null
+
+    @Synchronized
     fun pendingCount(): Int = pending.size
 
     private fun randomToken(bytes: Int): String {
