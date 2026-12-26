@@ -53,7 +53,8 @@ test("supports estimates and non-UGX currencies without changing integer precisi
     currency: "USD",
     currencyDecimals: 2,
     basis: "forecast",
-    grossRevenue: 12500
+    grossRevenue: 12500,
+    refunds: 500
   });
   assert.equal(result.currency, "USD");
   assert.equal(result.grossRevenue, 12500);
