@@ -82,6 +82,15 @@ test("session memories expire and are excluded", async t => {
   assert.equal((await f.store.get({ scope: "session" })).length, 0);
 });
 
+
+test("expired session candidate cannot be approved", async t => {
+  const f = await fixture(t);
+  const item = await f.store.put(candidate({ scope: "session", expiresAt: 1_800_000_000_100 }));
+  f.advance(200);
+  assert.equal(await f.store.approve({ id: item.id, approvedBy: "owner" }), null);
+  assert.equal((await f.store.get({ scope: "session", includeNonApproved: true })).length, 0);
+});
+
 test("sensitive records are excluded unless explicitly requested", async t => {
   const f = await fixture(t);
   const item = await f.store.put(candidate({ sensitivity: "sensitive" }));
