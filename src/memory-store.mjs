@@ -123,7 +123,6 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
   async function save(records) {
     const directory = path.dirname(filePath);
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    await chmod(directory, 0o700);
     const temporary = path.join(directory, `.memory-vault-${randomUUID()}.tmp`);
     const handle = await open(temporary, "wx", 0o600);
     try {
