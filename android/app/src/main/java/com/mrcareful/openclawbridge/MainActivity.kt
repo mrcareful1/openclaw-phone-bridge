@@ -281,7 +281,7 @@ class MainActivity : Activity() {
 
     private fun reconcilePendingQueue(item: org.json.JSONObject, fallbackMessage: String) {
         val queueState = item.optString("status")
-        val lastError = item.optString("lastError")
+        val lastError = if (item.isNull("lastError")) "" else item.optString("lastError")
         val unresolved = queueState in setOf("queued", "processing", "unknown") ||
             (queueState == "expired" && lastError.isNotBlank())
         if (unresolved) {
