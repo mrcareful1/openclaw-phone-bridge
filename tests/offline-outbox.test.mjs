@@ -35,7 +35,7 @@ test("outbox encrypts payloads and deduplicates the same idempotency key", async
   assert.equal(stored.includes("openclaw/default"), false);
   assert.equal((await stat(f.filePath)).mode & 0o077, 0);
 
-  const item = await f.outbox.get({ id: first.id, deviceId });
+  const item = await f.outbox.get({ id: first.id, deviceId, nowMs: 1002 });
   assert.deepEqual(item.payload, payload);
   const listed = await f.outbox.list({ deviceId, nowMs: 1002 });
   assert.equal(listed.length, 1);
@@ -82,14 +82,17 @@ test("claims one item and records successful delivery exactly once", async t => 
 });
 
 test("process restart converts an in-flight dispatch to unknown and never retries it", async t => {
-  const f = await fixture();
+  const now = Date.now();
+  const f = await fixture({ clock: () => now });
   t.after(async () => { await f.outbox.close(); await rm(f.directory, { recursive: true, force: true }); });
-  const queued = await f.outbox.enqueue({ deviceId, idempotencyKey, payload, nowMs: 1000 });
-  const claim = await f.outbox.claimNext({ nowMs: 2000 });
+  const queued = await f.outbox.enqueue({ deviceId, idempotencyKey, payload, nowMs: now });
+  const claim = await f.outbox.claimNext({ nowMs: now + 1_000 });
   assert.equal(claim.id, queued.id);
   await f.outbox.close();
 
-  const restarted = createOfflineOutbox({ filePath: f.filePath, masterKey: f.masterKey });
+  const restarted = createOfflineOutbox({
+    filePath: f.filePath, masterKey: f.masterKey, clock: () => now + 2_000
+  });
   f.outbox = restarted;
   const item = await restarted.get({ id: queued.id, deviceId });
   assert.equal(item.status, "unknown");
