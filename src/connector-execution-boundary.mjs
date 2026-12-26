@@ -1,3 +1,5 @@
+import { isVerifiedAdapterDescriptor } from "./connector-adapter-attestation.mjs";
+
 const HIGH_RISK = new Set(["consequential_write", "sensitive_irreversible"]);
 const WRITE_RISK = new Set(["reversible_write", "consequential_write", "sensitive_irreversible"]);
 
@@ -30,7 +32,7 @@ export function prepareConnectorExecution({
   if (HIGH_RISK.has(action.risk) && authorization.approvalConsumed !== true) {
     throw new Error("A consumed one-time owner approval is required for this action.");
   }
-  if (!adapter || adapter.verified !== true || adapter.connectorId !== manifest.id ||
+  if (!isVerifiedAdapterDescriptor(adapter) || adapter.verified !== true || adapter.connectorId !== manifest.id ||
       adapter.connectorVersion !== manifest.version || !Array.isArray(adapter.supportedActions) ||
       !adapter.supportedActions.includes(actionId)) {
     throw new Error("A verified, version-matched adapter explicitly supporting this action is required.");
