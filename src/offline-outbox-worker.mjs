@@ -5,7 +5,9 @@ function parseLoopbackUrl(value) {
   try { url = new URL(value); } catch {
     throw new TypeError("Gateway URL must be a valid loopback URL.");
   }
+  const port = Number(url.port);
   if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" ||
+      !Number.isInteger(port) || port < 1 || port > 65_535 ||
       url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw new TypeError("Outbox worker may connect only to the loopback Gateway.");
   }
