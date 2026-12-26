@@ -1,0 +1,84 @@
+package com.mrcareful.openclawbridge
+
+import java.net.URI
+import java.net.URLDecoder
+
+/**
+ * Process-local, one-shot router for the app-owned OAuth redirect.
+ *
+ * The PKCE verifier remains inside the active flow. The callback URL is never
+ * persisted. If Android recreates the process, no handler exists and the flow
+ * must be restarted rather than attempting to recover an unprotected verifier.
+ */
+object OAuthCallbackRouter {
+    private data class Active(
+        val redirect: URI,
+        val handler: (String) -> Unit
+    )
+
+    private var active: Active? = null
+
+    @Synchronized
+    fun register(redirectUri: String, handler: (String) -> Unit): AutoCloseable {
+        val redirect = URI(redirectUri)
+        require(redirect.scheme.equals("openclawbridge", true) &&
+            redirect.rawAuthority == "oauth" &&
+            redirect.rawPath == "/callback" &&
+            redirect.rawQuery == null && redirect.rawFragment == null &&
+            redirect.rawUserInfo == null) {
+            "OAuth callback must use the app-owned openclawbridge://oauth/callback URI"
+        }
+        check(active == null) { "An OAuth callback is already pending" }
+        val registration = Active(redirect, handler)
+        active = registration
+        return AutoCloseable {
+            synchronized(this) {
+                if (active === registration) active = null
+            }
+        }
+    }
+
+    /** Returns true only when a registered flow accepted this exact callback shape. */
+    fun dispatch(callbackUrl: String): Boolean {
+        val callback = runCatching { URI(callbackUrl) }.getOrNull() ?: return false
+        val registration = synchronized(this) {
+            val current = active ?: return false
+            if (!sameEndpoint(callback, current.redirect) ||
+                callback.rawFragment != null || callback.rawUserInfo != null) return false
+            val parameters = parseQuery(callback.rawQuery ?: return false) ?: return false
+            val states = parameters["state"].orEmpty()
+            val codes = parameters["code"].orEmpty()
+            val errors = parameters["error"].orEmpty()
+            if (states.size != 1 || states.single().isBlank() ||
+                codes.size + errors.size != 1 ||
+                (codes.singleOrNull()?.isBlank() == true) ||
+                (errors.singleOrNull()?.isBlank() == true)) return false
+            active = null // Consume before invoking untrusted callback processing.
+            current
+        }
+        registration.handler(callbackUrl)
+        return true
+    }
+
+    @Synchronized
+    fun clear() {
+        active = null
+    }
+
+    private fun sameEndpoint(actual: URI, expected: URI): Boolean =
+        actual.scheme.equals(expected.scheme, true) &&
+            actual.rawAuthority == expected.rawAuthority &&
+            actual.rawPath == expected.rawPath
+
+    private fun parseQuery(query: String): Map<String, List<String>>? = runCatching {
+        val values = linkedMapOf<String, MutableList<String>>()
+        query.split("&").forEach { item ->
+            if (item.isEmpty()) throw IllegalArgumentException("Empty query item")
+            val pair = item.split("=", limit = 2)
+            val key = URLDecoder.decode(pair[0], "UTF-8")
+            val value = if (pair.size == 2) URLDecoder.decode(pair[1], "UTF-8") else ""
+            values.getOrPut(key) { mutableListOf() }.add(value)
+        }
+        values
+    }.getOrNull()
+}

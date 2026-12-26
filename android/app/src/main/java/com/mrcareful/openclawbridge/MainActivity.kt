@@ -2,6 +2,7 @@ package com.mrcareful.openclawbridge
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -156,6 +157,23 @@ class MainActivity : Activity() {
             }
         })
         setContentView(ScrollView(this).apply { addView(content) })
+        handleOAuthCallback(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthCallback(intent)
+    }
+
+    private fun handleOAuthCallback(callbackIntent: Intent?) {
+        val callbackUrl = callbackIntent?.dataString ?: return
+        val accepted = runCatching { OAuthCallbackRouter.dispatch(callbackUrl) }.getOrDefault(false)
+        status.text = if (accepted) {
+            "Authorization callback received. Secure verification is continuing."
+        } else {
+            "No active matching authorization. Start the connection again."
+        }
     }
 
     private fun setBusy(busy: Boolean) {
