@@ -174,7 +174,7 @@ class ConnectorRuntime(
             ))
             throw SecurityException("Write-capable connector operations are disabled")
         }
-        require(accountId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$"))) {
+        require(accountId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[a-f0-9]{32}$"))) {
             "Connector account identifier is invalid"
         }
         val parameterBytes = parameters.toString().toByteArray(StandardCharsets.UTF_8)
