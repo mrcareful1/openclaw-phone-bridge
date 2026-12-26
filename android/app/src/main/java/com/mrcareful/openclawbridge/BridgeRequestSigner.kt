@@ -41,7 +41,23 @@ object BridgeRequestSigner {
             nonceBytes,
             Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
         )
-        require(noncePattern.matches(nonce)) { "Generated nonce is invalid." }
+        return signWithNonce(credential, method, path, timestampMs, body, nonce)
+    }
+
+    internal fun signWithNonce(
+        credential: String,
+        method: String,
+        path: String,
+        timestampMs: Long,
+        body: ByteArray,
+        nonce: String
+    ): SignedHeaders {
+        require(credential.matches(Regex("^[A-Za-z0-9_-]{43}$"))) { "Invalid device credential." }
+        require(method.matches(Regex("^[A-Z]{3,10}$"))) { "Invalid HTTP method." }
+        require(path.startsWith("/") && !path.contains('\\n') && !path.contains('\\r') &&
+            !path.contains('?') && !path.contains('#')) { "Invalid request path." }
+        require(timestampMs >= 0) { "Invalid timestamp." }
+        require(noncePattern.matches(nonce)) { "Invalid request nonce." }
 
         val key = Base64.decode(
             credential,
