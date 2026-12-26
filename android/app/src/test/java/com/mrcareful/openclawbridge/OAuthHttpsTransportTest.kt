@@ -37,4 +37,20 @@ class OAuthHttpsTransportTest {
             fail("Response cap must remain bounded")
         } catch (_: IllegalArgumentException) {}
     }
+    @Test fun publicClientTransportRefusesClientSecretsBeforeOpeningNetwork() {
+        var opened = false
+        val transport = OAuthHttpsTransport(connectionFactory = {
+            opened = true
+            throw IllegalStateException("Network must not be opened")
+        })
+        try {
+            transport.postForm(
+                "https://oauth.example.test/token",
+                mapOf("client_id" to "public-client", "client_secret" to "must-not-be-sent")
+            )
+            fail("Client secrets must be rejected")
+        } catch (_: IllegalArgumentException) {}
+        assertFalse(opened)
+    }
+
 }
