@@ -18,6 +18,23 @@ The Android companion in this repository is a client/control surface. It is not 
 6. **Resilience:** Preserve recoverability, provide safe degraded/offline behaviour, and never hide failures behind claims of success.
 7. **Human-compatible communication:** Adapt tone, vocabulary, detail, language, and timing to context. Recognise when to respond, ask one necessary question, wait, or remain silent.
 
+## Simplicity is a core product requirement
+
+OpenClaw must be as straightforward to use as Perisclaw while offering broad adaptive capabilities. Complexity belongs inside the system, not in the owner's daily workflow.
+
+- **Conversational first:** The normal interface should be natural chat, especially through WhatsApp where supported, not command lines, configuration screens, or technical terminology.
+- **Fast start:** Minimise setup to essential account authentication, secure pairing, and a small number of clear owner choices. Use safe defaults for everything else.
+- **One clear inbox:** Present conversations needing attention, concise context, suggested replies, and pending approvals in one easy-to-scan place.
+- **Simple approval:** Make approve, edit, reject, pause, and revoke actions obvious and low-friction. Show what will happen before consequential actions.
+- **Autonomy without complexity:** Handle routine permitted work in the background; ask the owner only for essential missing information, authentication, or approval.
+- **Progressive disclosure:** Keep advanced controls available but hidden until needed. Never make the owner configure specialist agents, memory structures, workflows, or technical infrastructure manually.
+- **Plain-language recovery:** Explain connection problems and next steps simply. Where possible, recover automatically without asking the owner to troubleshoot.
+- **Phone-first accessibility:** Design for a user who may have only an Android phone. Do not make a computer, terminal, or developer knowledge a normal prerequisite.
+- **Predictable behaviour:** Use consistent defaults, concise notifications, clear status, and no duplicate or competing replies.
+- **Measure simplicity:** Test common tasks with minimal taps and setup; track where users get stuck and remove unnecessary steps.
+
+A feature is not complete if it works technically but makes ordinary use confusing or burdensome. Preserve the Perisclaw-like ease of use as a release acceptance criterion.
+
 ## Required capability domains
 
 ### 1. Memory and context
