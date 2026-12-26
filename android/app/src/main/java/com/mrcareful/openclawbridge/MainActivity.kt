@@ -3,7 +3,6 @@ package com.mrcareful.openclawbridge
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
-import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -50,7 +49,7 @@ class MainActivity : Activity() {
                     worker.execute {
                         val result = runCatching { task(captured) }.fold(
                             onSuccess = { it },
-                            onFailure = { "Error: ${it.message ?: it.javaClass.simpleName}" }
+                            onFailure = { "Error: \${it.message ?: it.javaClass.simpleName}" }
                         )
                         runOnUiThread {
                             status.text = result
@@ -72,11 +71,15 @@ class MainActivity : Activity() {
         content.addView(heading("1. Request owner approval"))
         nameInput = field("Device name (e.g. My Android phone)")
         content.addView(nameInput)
-        action("Request pairing code") {
-            val challenge = api.requestPairing(nameInput.text.toString().ifBlank { "Android phone" })
-            requestIdInput.setText(challenge.requestId)
-            codeInput.setText(challenge.pairingCode)
-            "Pairing request created. Give the request ID to the owner console and approve this device there.\n\nRequest ID: ${challenge.requestId}\nPairing code: ${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
+        action("Request pairing code", capture = {
+            nameInput.text.toString().ifBlank { "Android phone" }
+        }) { name ->
+            val challenge = api.requestPairing(name)
+            runOnUiThread {
+                requestIdInput.setText(challenge.requestId)
+                codeInput.setText(challenge.pairingCode)
+            }
+            "Pairing request created. Approve this device in the owner console.\n\nRequest ID: \${challenge.requestId}\nPairing code: \${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
         }
 
         content.addView(heading("2. Claim after owner approval"))
@@ -85,9 +88,9 @@ class MainActivity : Activity() {
         content.addView(requestIdInput)
         content.addView(codeInput)
         action("Claim approved pairing", capture = {
-            requestIdInput.text.toString().trim() + "\\n" + codeInput.text.toString().trim()
+            requestIdInput.text.toString().trim() + "|" + codeInput.text.toString().trim()
         }) { values ->
-            val parts = values.split("\\n", limit = 2)
+            val parts = values.split("|", limit = 2)
             require(parts.size == 2) { "Enter the request ID and pairing code." }
             api.claimPairing(parts[0], parts[1])
             "Pairing credential saved in Android Keystore."
@@ -95,7 +98,7 @@ class MainActivity : Activity() {
 
         content.addView(heading("3. Connect to OpenClaw"))
         action("Check bridge and Gateway status") {
-            "Bridge authenticated. Gateway: ${api.status()}"
+            "Bridge authenticated. Gateway: \${api.status()}"
         }
         content.addView(heading("Send a message"))
         messageInput = field("Message to OpenClaw", singleLine = false)
@@ -121,7 +124,7 @@ class MainActivity : Activity() {
     }
 
     private fun setBusy(busy: Boolean) {
-        status.text = if (busy) "Working…" else status.text
+        if (busy) status.text = "Working…"
     }
 
     override fun onDestroy() {
