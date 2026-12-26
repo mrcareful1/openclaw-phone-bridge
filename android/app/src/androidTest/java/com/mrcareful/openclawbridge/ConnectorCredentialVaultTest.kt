@@ -272,4 +272,55 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
         assertNull(vault.get(metadata.connectorId, metadata.accountId))
     }
 
+    fun testReadOnlyConnectorRuntimeUsesEncryptedVaultAndHidesRefreshToken() {
+        val connectorId = "sample-provider"
+        val accountId = "sample-provider:owner-hash"
+        vault.put(
+            connectorId,
+            accountId,
+            JSONObject()
+                .put("access_token", "runtime-access-token")
+                .put("refresh_token", "runtime-refresh-token")
+                .put("token_type", "Bearer")
+                .put("granted_scopes", org.json.JSONArray(listOf("profile.read")))
+                .put("expires_at", System.currentTimeMillis() + 60_000L)
+        )
+        var adapterCalled = false
+        val operation = ConnectorOperation(
+            "profile.read", "Read profile", listOf("profile.read"), ConnectorAccess.READ_ONLY
+        )
+        val connector = object : ConnectorAdapter {
+            override val connectorId = "sample-provider"
+            override val displayName = "Sample Provider"
+            override val operations = listOf(operation)
+            override fun executeReadOnly(
+                operationId: String,
+                accountId: String,
+                credential: JSONObject,
+                parameters: JSONObject
+            ): JSONObject {
+                adapterCalled = true
+                assertEquals("runtime-access-token", credential.getString("access_token"))
+                assertFalse(credential.has("refresh_token"))
+                return JSONObject().put("display_name", "Verified owner")
+            }
+        }
+        val events = mutableListOf<ConnectorAuditEvent>()
+        val runtime = ConnectorRuntime(
+            listOf(connector), vault, ConnectorAuditSink { events.add(it) }
+        )
+        try {
+            val result = runtime.execute(connectorId, accountId, "profile.read")
+            assertTrue(adapterCalled)
+            assertEquals("Verified owner", result.getString("display_name"))
+            assertEquals(
+                listOf(ConnectorAuditEvent.Status.STARTED, ConnectorAuditEvent.Status.SUCCEEDED),
+                events.map { it.status }
+            )
+            assertEquals(64, events.first().accountRef.length)
+        } finally {
+            runtime.close()
+        }
+    }
+
 }
