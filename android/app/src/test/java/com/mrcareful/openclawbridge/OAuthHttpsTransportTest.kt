@@ -172,4 +172,30 @@ class OAuthHttpsTransportTest {
         } catch (_: SecurityException) {}
     }
 
+    @Test fun refreshFlowSupportsRotatingAndNonRotatingRefreshTokens() {
+        val rotated = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"),
+            responseBody = """{"access_token":"new-access","token_type":"Bearer","refresh_token":"new-refresh","expires_in":3600,"scope":"profile.read"}""".toByteArray()
+        )
+        val client = PublicOAuthTokenClient(
+            OAuthHttpsTransport(connectionFactory = { rotated })
+        )
+        val result = client.refreshToken(
+            "https://oauth.example.test/token", "public-client", "old-refresh"
+        )
+        assertEquals("new-access", result.accessToken)
+        assertEquals("new-refresh", result.refreshToken)
+        assertTrue(rotated.sentBody.toString("UTF-8").contains("grant_type=refresh_token"))
+        assertFalse(rotated.sentBody.toString("UTF-8").contains("client_secret"))
+
+        val unchanged = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"),
+            responseBody = """{"access_token":"new-access-2","token_type":"Bearer","expires_in":1800}""".toByteArray()
+        )
+        val fallback = PublicOAuthTokenClient(
+            OAuthHttpsTransport(connectionFactory = { unchanged })
+        ).refreshToken("https://oauth.example.test/token", "public-client", "keep-this-refresh")
+        assertEquals("keep-this-refresh", fallback.refreshToken)
+    }
+
 }
