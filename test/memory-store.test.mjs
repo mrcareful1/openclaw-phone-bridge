@@ -70,7 +70,7 @@ test("correction supersedes the previous approved fact", async t => {
   const next = await f.store.put(candidate({ value: "Concise, clear and factual" }));
   await f.store.approve({ id: next.id, approvedBy: "owner" });
   assert.deepEqual((await f.store.get({ scope: "owner" })).map(x => x.value), ["Concise, clear and factual"]);
-  assert.equal((await f.store.get({ scope: "owner", includeNonApproved: true })).filter(x => x.status === "superseded").length, 1);
+  assert.equal((await f.store.history({ scope: "owner" })).filter(x => x.status === "superseded").length, 1);
 });
 
 test("session memories expire and are excluded", async t => {
