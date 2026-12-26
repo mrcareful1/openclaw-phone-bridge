@@ -17,7 +17,7 @@ data class ConnectorOperation(
     val operationId: String,
     val description: String,
     val requiredScopes: List<String>,
-    val access: ConnectorAccess = ConnectorAccess.READ_ONLY,
+    val access: ConnectorAccess,
     val maxCallsPerMinute: Int = 30,
     val timeoutMillis: Int = 10_000,
     val maxResultBytes: Int = 64 * 1024
@@ -51,19 +51,13 @@ data class ConnectorAuditEvent(
     val occurredAtMillis: Long,
     val durationMillis: Long? = null
 ) {
-    enum class Status { STARTED, SUCCEEDED, FAILED, TIMED_OUT }
+    enum class Status { STARTED, SUCCEEDED, FAILED, TIMED_OUT, DENIED }
 }
 
 fun interface ConnectorAuditSink {
     /** Must not record parameters, message bodies, access tokens, or refresh tokens. */
     fun record(event: ConnectorAuditEvent)
 }
-
-data class ConnectorSummary(
-    val connectorId: String,
-    val displayName: String,
-    val operations: List<ConnectorOperation>
-)
 
 class ConnectorExecutionException(message: String) : Exception(message)
 
@@ -161,6 +155,10 @@ class ConnectorRuntime(
         val operation = registered.operations[operationId]
             ?: throw ConnectorExecutionException("Connector operation is not installed")
         if (operation.access != ConnectorAccess.READ_ONLY) {
+            auditSink.record(ConnectorAuditEvent(
+                connectorId, accountId, operationId,
+                ConnectorAuditEvent.Status.DENIED, clock()
+            ))
             throw SecurityException("Write-capable connector operations are disabled")
         }
         require(accountId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$"))) {
@@ -176,31 +174,39 @@ class ConnectorRuntime(
         }
 
         val stored = credentialLookup(connectorId, accountId)
-            ?: throw SecurityException("No credential is stored for this connector account")
+            ?: deny(connectorId, accountId, operationId, "No credential is stored for this connector account")
         val accessToken = stored.optString("access_token")
             .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
-            ?: throw SecurityException("Connector access token is missing")
+            ?: deny(connectorId, accountId, operationId, "Connector access token is missing")
         require(stored.optString("token_type").equals("Bearer", true)) {
             "Unsupported connector token type"
         }
         val now = clock()
         val accessExpiry = stored.optLong("expires_at", 0L).takeIf { it > 0L }
         if (accessExpiry != null && accessExpiry <= now) {
-            throw SecurityException("Connector access token expired; reauthorization is required")
+            deny(connectorId, accountId, operationId, "Connector access token expired; reauthorization is required")
         }
         val refreshExpiry = stored.optLong("refresh_expires_at", 0L).takeIf { it > 0L }
         if (refreshExpiry != null && refreshExpiry <= now) {
-            throw SecurityException("Connector refresh token expired; reauthorization is required")
+            deny(connectorId, accountId, operationId, "Connector refresh token expired; reauthorization is required")
         }
         val scopeArray = stored.optJSONArray("granted_scopes")
-            ?: throw SecurityException("Connector granted scopes are missing")
+            ?: deny(connectorId, accountId, operationId, "Connector granted scopes are missing")
         val grantedScopes = (0 until scopeArray.length()).map { scopeArray.getString(it) }.toSet()
         if (!operation.requiredScopes.all { it in grantedScopes }) {
-            throw SecurityException("Connector account has not granted the required scopes")
+            deny(connectorId, accountId, operationId, "Connector account has not granted the required scopes")
         }
 
         val rateKey = "$connectorId:$accountId:$operationId"
-        consumeRateLimit(rateKey, operation.maxCallsPerMinute)
+        try {
+            consumeRateLimit(rateKey, operation.maxCallsPerMinute)
+        } catch (_: ConnectorExecutionException) {
+            auditSink.record(ConnectorAuditEvent(
+                connectorId, accountId, operationId,
+                ConnectorAuditEvent.Status.DENIED, clock()
+            ))
+            throw ConnectorExecutionException("Connector rate limit reached")
+        }
         val startedAt = clock()
         auditSink.record(
             ConnectorAuditEvent(
@@ -222,6 +228,17 @@ class ConnectorRuntime(
 
         val result = try {
             future.get(operation.timeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            future.cancel(true)
+            Thread.currentThread().interrupt()
+            auditSink.record(
+                ConnectorAuditEvent(
+                    connectorId, accountId, operationId,
+                    ConnectorAuditEvent.Status.FAILED, clock(),
+                    (clock() - startedAt).coerceAtLeast(0L)
+                )
+            )
+            throw ConnectorExecutionException("Connector operation was interrupted")
         } catch (_: TimeoutException) {
             future.cancel(true)
             auditSink.record(
@@ -244,15 +261,24 @@ class ConnectorRuntime(
             throw ConnectorExecutionException("Connector operation failed")
         }
 
-        val resultBytes = result.toString().toByteArray(StandardCharsets.UTF_8)
         try {
-            require(resultBytes.size <= operation.maxResultBytes) {
-                "Connector result exceeded the size limit"
+            val resultBytes = result.toString().toByteArray(StandardCharsets.UTF_8)
+            try {
+                require(resultBytes.size <= operation.maxResultBytes) {
+                    "Connector result exceeded the size limit"
+                }
+            } finally {
+                resultBytes.fill(0)
             }
-        } finally {
-            resultBytes.fill(0)
+            rejectCredentialFields(result)
+        } catch (_: Exception) {
+            auditSink.record(ConnectorAuditEvent(
+                connectorId, accountId, operationId,
+                ConnectorAuditEvent.Status.FAILED, clock(),
+                (clock() - startedAt).coerceAtLeast(0L)
+            ))
+            throw ConnectorExecutionException("Connector result was rejected")
         }
-        rejectCredentialFields(result)
         auditSink.record(
             ConnectorAuditEvent(
                 connectorId, accountId, operationId,
@@ -261,6 +287,19 @@ class ConnectorRuntime(
             )
         )
         return JSONObject(result.toString())
+    }
+
+    private fun deny(
+        connectorId: String,
+        accountId: String,
+        operationId: String,
+        message: String
+    ): Nothing {
+        auditSink.record(ConnectorAuditEvent(
+            connectorId, accountId, operationId,
+            ConnectorAuditEvent.Status.DENIED, clock()
+        ))
+        throw SecurityException(message)
     }
 
     private fun consumeRateLimit(key: String, maximum: Int) {
