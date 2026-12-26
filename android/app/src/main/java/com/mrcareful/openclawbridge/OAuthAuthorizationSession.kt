@@ -12,7 +12,7 @@ import java.util.concurrent.Executor
  */
 class OAuthAuthorizationSession(
     private val transactions: OAuthPkceTransactions,
-    private val credentialVault: ConnectorOAuthVault,
+    private val storeVerifiedGrant: (String, String, String, (OAuthPkceTransactions.TokenExchangeRequest) -> OAuthPkceTransactions.TokenResponse, (OAuthPkceTransactions.TokenResponse) -> String) -> ConnectorCredentialVault.Metadata,
     private val launchAuthorizationUrl: (String) -> Unit,
     private val worker: Executor
 ) {
@@ -39,7 +39,7 @@ class OAuthAuthorizationSession(
                 try {
                     worker.execute {
                         runCatching {
-                            credentialVault.completeAndStore(
+                            storeVerifiedGrant(
                                 connectorId, callbackUrl, request.state, exchangeCode, verifyIdentity
                             )
                         }.onSuccess(onComplete).onFailure(onFailure)
