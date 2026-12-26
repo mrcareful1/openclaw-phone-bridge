@@ -118,7 +118,7 @@ export function createBridgeServer({
         (payload.model !== undefined && payload.model !== "openclaw/default") ||
         Object.keys(payload).some(key => !["model", "messages", "temperature", "max_tokens", "top_p", "user"].includes(key)) ||
         (payload.user !== undefined && (typeof payload.user !== "string" ||
-          payload.user.length < 1 || payload.user.length > 128 || /[\\u0000-\\u001f\\u007f]/u.test(payload.user)))) {
+          payload.user.length < 1 || payload.user.length > 128 || /[\u0000-\u001f\u007f]/u.test(payload.user)))) {
       return false;
     }
     if (payload.messages.some(message =>
