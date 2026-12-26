@@ -61,4 +61,13 @@ class OAuthCallbackRouterTest {
         assertTrue(OAuthCallbackRouter.dispatch("$redirect?code=x&state=new-state"))
     }
 
+    @Test fun rejectsOversizedCallbackUrisAndExcessiveQueryParameters() {
+        var called = false
+        OAuthCallbackRouter.register(redirect, "s", expiry) { called = true }
+        assertFalse(OAuthCallbackRouter.dispatch("x".repeat(8_193)))
+        val extra = (1..17).joinToString("&") { "p$it=v" }
+        assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&$extra"))
+        assertFalse(called)
+    }
+
 }
