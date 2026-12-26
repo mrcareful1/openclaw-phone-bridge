@@ -248,9 +248,9 @@ The `android/` application now includes a native loopback client:
 - Android backup is disabled so encrypted records are not copied without the device-bound Keystore key.
 - `BridgeRequestSigner.kt` signs requests with the same HMAC-SHA256 canonical format as `src/request-auth.mjs`. A deterministic golden-vector test checks the exact Node-compatible signature.
 - `BridgeApiClient.kt` requests pairing, claims an owner-approved credential, checks bridge status, and sends non-streaming chat requests.
-- `MainActivity.kt` provides pairing, status, chat, and local credential-clear screens. Network operations run off the UI thread.
+- `MainActivity.kt` provides pairing, owner-authenticated pending-request review/approval/rejection, status, chat, and local credential-clear screens. Network operations run off the UI thread; the owner bearer token is masked and held only in screen memory.
 - The app permits cleartext only to the loopback address `127.0.0.1`; other destinations remain cleartext-disabled.
-- `.github/workflows/android-checks.yml` defines a Gradle APK assembly check.
+- `.github/workflows/android-checks.yml` defines a Gradle APK assembly check and publishes the debug APK as a seven-day CI artifact.
 
 **Current boundary:** this is not yet a verified live companion. The bridge server still binds to `127.0.0.1:18790`, so it must be running on the same Android device for the app to reach it. The owner must approve pairing in the local owner console before the phone can claim its credential. The Gateway must already be running and its token-authenticated Chat Completions endpoint enabled before chat forwarding works.
 
