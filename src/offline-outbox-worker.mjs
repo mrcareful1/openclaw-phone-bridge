@@ -21,7 +21,6 @@ async function readJsonBounded(response) {
   for await (const chunk of response.body) {
     total += chunk.length;
     if (total > MAX_RESPONSE_BYTES) {
-      response.body.cancel().catch(() => {});
       throw new Error("gateway_response_too_large");
     }
     chunks.push(chunk);
