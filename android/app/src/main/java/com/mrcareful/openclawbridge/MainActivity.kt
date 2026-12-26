@@ -224,7 +224,33 @@ class MainActivity : Activity() {
                     "Queue status: $queueState\n${answer.orEmpty()}"
                 }
             } else {
-                "Queued items:\n${api.listQueued().toString(2)}"
+                val items = api.listQueued()
+                var candidate: org.json.JSONObject? = null
+                for (index in 0 until items.length()) {
+                    val queued = items.optJSONObject(index) ?: continue
+                    val state = queued.optString("status")
+                    val lastError = if (queued.isNull("lastError")) "" else queued.optString("lastError")
+                    val unresolved = state in setOf("queued", "processing", "unknown") ||
+                        (state == "expired" && lastError.isNotBlank())
+                    if (unresolved) {
+                        candidate = queued
+                        break
+                    }
+                }
+                if (candidate == null) {
+                    "No unresolved queued messages. You can send a new message."
+                } else {
+                    val foundId = candidate.optString("id")
+                    val item = api.getQueued(foundId)
+                    reconcilePendingQueue(item, "")
+                    runOnUiThread { queueIdInput.setText(foundId) }
+                    val queueState = item.optString("status")
+                    if (pendingQueueUnknown) {
+                        "Delivery outcome is unknown. Check conversation history before resolving it; do not resend automatically.\\nQueue ID: $foundId"
+                    } else {
+                        "An earlier message is still $queueState. Refresh its status before sending another message.\\nQueue ID: $foundId"
+                    }
+                }
             }
         }
         action("I checked conversation history — resolve unknown delivery") {
