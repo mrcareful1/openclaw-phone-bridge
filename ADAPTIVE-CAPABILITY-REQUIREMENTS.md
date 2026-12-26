@@ -198,3 +198,41 @@ This order is a delivery sequence, not a limit on the final product's capability
 ## Definition of success
 
 OpenClaw is successful when it is broadly adaptable and proactively useful while remaining easy enough that the owner does not need to understand or manage its internal complexity. Intelligence must increase usefulness, not increase operational burden.
+
+
+## 7. Reuse the proven Mr Careful foundation without merging projects
+
+OpenClaw should take advantage of reusable work already developed in the separate Mr Careful AI repository. The purpose is to shorten OpenClaw's development path, not to wait for Mr Careful to reach its final product state.
+
+### Reuse rules
+- Inspect the actual source, tests, dependencies, security assumptions, and current implementation status before adopting any component.
+- Copy or adapt eligible components into OpenClaw's own repository, with their own tests, version history, configuration, and release approval. Do not create a runtime dependency on Mr Careful or import its private data.
+- Keep separate owner identities, credentials, encryption keys, databases, memory records, contact histories, policies, deployments, and release decisions.
+- Reuse a design or implementation only when its assumptions fit OpenClaw's runtime. Rewrite adapters where browser, server, Android, or database environments differ.
+- Preserve upstream attribution and applicable repository licensing. The Mr Careful repository currently has no selected license; do not copy source files into a distributable package until reuse rights are explicitly established. Design patterns and independently implemented equivalents may be documented meanwhile.
+- Never treat a design document, helper module, synthetic test, or CI build as proof of a complete deployed capability.
+
+### Reuse candidates verified in the Mr Careful repository
+The following are source-inspection findings, not claims that these capabilities are already operational in either product:
+
+1. **Owner security and session controls:** Mr Careful has an owner-device-security Edge Function, device registration/revocation logic, RLS session gates, and isolated server-session cryptography/PKCE/cookie helpers. These are useful patterns for OpenClaw's owner identity, device trust, and revocation. The full server-managed authentication lifecycle remains incomplete and must not be copied as if production-ready.
+2. **Encrypted record design:** Mr Careful has an encrypted memory-record envelope v2 specification and additive AES-GCM helper source. The document explicitly says v2 is not wired into the source archive or correction ledger, and its tests/browser validation are incomplete. Treat it as a design reference until its rollout gates are met; do not enable v2 writes or claim encrypted live memory based on this work.
+3. **Backup and restore:** Mr Careful has password-protected AES-256-GCM portable backup code and validation-before-write restore handling. This can inform OpenClaw's export, recovery, and integrity workflow after source and test review. It protects backup files, not the live Mr Careful workspace.
+4. **Bounded task/resource governance:** Mr Careful has resource-governor and transactional reservation/settlement modules with tests for idempotency, concurrency caps, one-time approval receipts, and spend ceilings. OpenClaw can adapt these controls to prevent unapproved resource use and duplicate task execution. The persistence adapter and live worker integration still require separate verification.
+5. **Recovery and audit evidence:** Mr Careful has recovery-attestation and authority-verification code intended to prevent unsafe worker takeover and require reconciliation of external effects. This is a candidate for OpenClaw's restart/recovery safety only after its full dependency chain and tests are inspected.
+
+### What must be built specifically for OpenClaw
+- An OpenClaw-native memory ingestion and retrieval pipeline that indexes authorized chats, files, and approved knowledge; supports exact, metadata, semantic, and relationship retrieval; and injects relevant evidence into each active turn.
+- A memory adapter that works with OpenClaw's selected persistent store and enforces person/project/permission filters before model context assembly.
+- OpenClaw-native WhatsApp message-state and owner-presence integration. Mr Careful's general requirements do not prove that a platform integration can detect composing state or safely edit messages.
+- An OpenClaw capability registry and conversational control surface that hide internal complexity while exposing approvals and operational health.
+- A tested runtime/hosting path. Reusing security or memory components does not solve the separate always-on Gateway host requirement.
+
+### Adoption sequence
+1. Create a source-to-feature reuse inventory with exact upstream file paths, commit SHAs, dependencies, tests, known limitations, and licensing status.
+2. Select the smallest independently reusable security and resource-governance components; adapt them in OpenClaw's repository with isolated tests.
+3. Build OpenClaw's own memory ingestion, durable storage, hybrid retrieval, provenance, correction handling, and active-turn context injection.
+4. Integrate the approved components behind one simple owner-facing interface.
+5. Verify end-to-end behavior, failure recovery, context isolation, and real-device paths before marking any feature complete.
+
+The two products may learn from each other's engineering progress, but neither may silently change the other's code, data, credentials, or release state.
