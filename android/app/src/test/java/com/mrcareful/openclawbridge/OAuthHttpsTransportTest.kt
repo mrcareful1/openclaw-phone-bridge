@@ -2,6 +2,15 @@ package com.mrcareful.openclawbridge
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.URI
+import java.net.URL
+import java.security.Principal
+import java.security.cert.Certificate
+import javax.net.ssl.HttpsURLConnection
 
 class OAuthHttpsTransportTest {
     @Test fun acceptsOfficialHttpsEndpoints() {
@@ -51,6 +60,73 @@ class OAuthHttpsTransportTest {
             fail("Client secrets must be rejected")
         } catch (_: IllegalArgumentException) {}
         assertFalse(opened)
+    }
+
+    private class FakeHttpsConnection(
+        url: URL,
+        private val status: Int = 200,
+        private val responseType: String = "application/json",
+        private val responseBody: ByteArray = """{"access_token":"synthetic"}""".toByteArray()
+    ) : HttpsURLConnection(url) {
+        val sentBody = ByteArrayOutputStream()
+        override fun connect() {}
+        override fun disconnect() {}
+        override fun usingProxy() = false
+        override fun getCipherSuite() = "TLS_FAKE_WITH_AES_128_GCM_SHA256"
+        override fun getLocalCertificates(): Array<Certificate>? = null
+        override fun getServerCertificates(): Array<Certificate> = emptyArray()
+        override fun getPeerPrincipal(): Principal? = null
+        override fun getLocalPrincipal(): Principal? = null
+        override fun getResponseCode() = status
+        override fun getContentType() = responseType
+        override fun getOutputStream(): OutputStream = sentBody
+        override fun getInputStream(): InputStream = ByteArrayInputStream(responseBody)
+    }
+
+    @Test fun postsFormWithoutRedirectsAndParsesBoundedJson() {
+        val fake = FakeHttpsConnection(URL("https://oauth.example.test/token"))
+        val transport = OAuthHttpsTransport(connectionFactory = { fake })
+        val response = transport.postForm(
+            "https://oauth.example.test/token",
+            mapOf("grant_type" to "authorization_code", "code_verifier" to "verifier value")
+        )
+        assertEquals("synthetic", response.getString("access_token"))
+        assertEquals("POST", fake.requestMethod)
+        assertFalse(fake.instanceFollowRedirects)
+        assertTrue(fake.sentBody.toString("UTF-8").contains("code_verifier=verifier+value"))
+    }
+
+    @Test fun bearerRequestsUseAuthorizationHeaderAndGetMethod() {
+        val fake = FakeHttpsConnection(URL("https://api.example.test/user"))
+        val transport = OAuthHttpsTransport(connectionFactory = { fake })
+        transport.getBearerJson("https://api.example.test/user", "synthetic-token")
+        assertEquals("GET", fake.requestMethod)
+        assertEquals("Bearer synthetic-token", fake.getRequestProperty("Authorization"))
+        assertFalse(fake.instanceFollowRedirects)
+    }
+
+    @Test fun refusesRedirectsAndOversizedProviderResponses() {
+        val redirect = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"), status = 302
+        )
+        try {
+            OAuthHttpsTransport(connectionFactory = { redirect }).getBearerJson(
+                "https://oauth.example.test/user", "synthetic-token"
+            )
+            fail("Redirects must be refused")
+        } catch (_: IllegalArgumentException) {}
+        assertFalse(redirect.instanceFollowRedirects)
+
+        val oversized = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"),
+            responseBody = ByteArray(1025) { 'x'.code.toByte() }
+        )
+        try {
+            OAuthHttpsTransport(
+                connectionFactory = { oversized }, maxResponseBytes = 1024
+            ).getBearerJson("https://oauth.example.test/user", "synthetic-token")
+            fail("Oversized responses must be refused")
+        } catch (_: IllegalArgumentException) {}
     }
 
 }
