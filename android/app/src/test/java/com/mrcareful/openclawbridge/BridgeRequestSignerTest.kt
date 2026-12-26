@@ -68,4 +68,18 @@ class BridgeRequestSignerTest {
         BridgeRequestSigner.sign("not-a-key", "GET", "/v1/status",
             1_800_000_000_000, ByteArray(0))
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonceOutsideServerPolicy() {
+        BridgeRequestSigner.signWithNonce(
+            credential, "GET", "/v1/status", 1_800_000_000_000,
+            ByteArray(0), "short"
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsLowercaseHttpMethod() {
+        BridgeRequestSigner.sign(credential, "get", "/v1/status",
+            1_800_000_000_000, ByteArray(0))
+    }
 }
