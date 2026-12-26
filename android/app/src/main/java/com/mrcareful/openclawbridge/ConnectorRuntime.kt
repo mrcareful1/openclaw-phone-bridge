@@ -1,0 +1,321 @@
+package com.mrcareful.openclawbridge
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.util.ArrayDeque
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+enum class ConnectorAccess { READ_ONLY, WRITE }
+
+data class ConnectorOperation(
+    val operationId: String,
+    val description: String,
+    val requiredScopes: List<String>,
+    val access: ConnectorAccess = ConnectorAccess.READ_ONLY,
+    val maxCallsPerMinute: Int = 30,
+    val timeoutMillis: Int = 10_000,
+    val maxResultBytes: Int = 64 * 1024
+)
+
+/**
+ * Trusted, app-shipped connector implementation.
+ *
+ * Runtime passes only the account's access token, token type and granted scopes.
+ * Refresh tokens and other credential fields are never exposed to connector code.
+ * Implementations must use official provider APIs and keep every operation read-only.
+ */
+interface ConnectorAdapter {
+    val connectorId: String
+    val displayName: String
+    val operations: List<ConnectorOperation>
+
+    fun executeReadOnly(
+        operationId: String,
+        accountId: String,
+        credential: JSONObject,
+        parameters: JSONObject
+    ): JSONObject
+}
+
+data class ConnectorAuditEvent(
+    val connectorId: String,
+    val accountId: String,
+    val operationId: String,
+    val status: Status,
+    val occurredAtMillis: Long,
+    val durationMillis: Long? = null
+) {
+    enum class Status { STARTED, SUCCEEDED, FAILED, TIMED_OUT }
+}
+
+fun interface ConnectorAuditSink {
+    /** Must not record parameters, message bodies, access tokens, or refresh tokens. */
+    fun record(event: ConnectorAuditEvent)
+}
+
+data class ConnectorSummary(
+    val connectorId: String,
+    val displayName: String,
+    val operations: List<ConnectorOperation>
+)
+
+class ConnectorExecutionException(message: String) : Exception(message)
+
+/**
+ * Least-privilege runtime for registered connectors.
+ *
+ * Only explicitly registered READ_ONLY operations can run. The runtime checks
+ * account-specific vault credentials, expiry, granted scopes, input/output bounds,
+ * per-account rate limits, execution timeouts, and audit recording before returning
+ * any result. Connector adapters are trusted code, not arbitrary downloaded plugins.
+ */
+class ConnectorRuntime(
+    adapters: Collection<ConnectorAdapter>,
+    private val credentialLookup: (String, String) -> JSONObject?,
+    private val auditSink: ConnectorAuditSink,
+    private val executor: ExecutorService = Executors.newCachedThreadPool(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val monotonicNanos: () -> Long = { System.nanoTime() }
+) : AutoCloseable {
+    private data class Registered(
+        val adapter: ConnectorAdapter,
+        val operations: Map<String, ConnectorOperation>
+    )
+
+    private val connectors: Map<String, Registered>
+    private val rateWindows = ConcurrentHashMap<String, ArrayDeque<Long>>()
+
+    data class Summary(
+        val connectorId: String,
+        val displayName: String,
+        val operations: List<ConnectorOperation>
+    )
+
+    init {
+        require(adapters.size <= MAX_CONNECTORS) { "Too many connectors are registered" }
+        val entries = adapters.map { adapter ->
+            require(adapter.connectorId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"))) {
+                "Connector identifier is invalid"
+            }
+            require(adapter.displayName.isNotBlank() && adapter.displayName.length <= 80) {
+                "Connector display name is invalid"
+            }
+            require(adapter.operations.isNotEmpty() && adapter.operations.size <= MAX_OPERATIONS) {
+                "Connector must register a bounded operation list"
+            }
+            val operations = adapter.operations.map { operation ->
+                require(operation.operationId.matches(Regex("^[a-z][a-z0-9_.-]{0,63}$"))) {
+                    "Connector operation identifier is invalid"
+                }
+                require(operation.description.isNotBlank() && operation.description.length <= 160)
+                require(operation.requiredScopes.distinct().size == operation.requiredScopes.size &&
+                    operation.requiredScopes.size <= MAX_SCOPES &&
+                    operation.requiredScopes.all(::validScope)) {
+                    "Connector operation scopes are invalid"
+                }
+                require(operation.maxCallsPerMinute in 1..MAX_CALLS_PER_MINUTE)
+                require(operation.timeoutMillis in 100..MAX_TIMEOUT_MILLIS)
+                require(operation.maxResultBytes in 1_024..MAX_RESULT_BYTES)
+                operation.operationId to operation.copy(
+                    requiredScopes = Collections.unmodifiableList(ArrayList(operation.requiredScopes))
+                )
+            }
+            require(operations.map { it.first }.distinct().size == operations.size) {
+                "Connector operation identifiers must be unique"
+            }
+            adapter.connectorId to Registered(
+                adapter,
+                Collections.unmodifiableMap(operations.toMap())
+            )
+        }
+        require(entries.map { it.first }.distinct().size == entries.size) {
+            "Connector identifiers must be unique"
+        }
+        connectors = Collections.unmodifiableMap(entries.toMap())
+    }
+
+    fun list(): List<Summary> = connectors.values
+        .sortedBy { it.adapter.displayName.lowercase() }
+        .map { registered ->
+            Summary(
+                registered.adapter.connectorId,
+                registered.adapter.displayName,
+                Collections.unmodifiableList(registered.operations.values.toList())
+            )
+        }
+
+    fun execute(
+        connectorId: String,
+        accountId: String,
+        operationId: String,
+        parameters: JSONObject = JSONObject()
+    ): JSONObject {
+        val registered = connectors[connectorId]
+            ?: throw ConnectorExecutionException("Connector is not installed")
+        val operation = registered.operations[operationId]
+            ?: throw ConnectorExecutionException("Connector operation is not installed")
+        if (operation.access != ConnectorAccess.READ_ONLY) {
+            throw SecurityException("Write-capable connector operations are disabled")
+        }
+        require(accountId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$"))) {
+            "Connector account identifier is invalid"
+        }
+        val parameterBytes = parameters.toString().toByteArray(StandardCharsets.UTF_8)
+        try {
+            require(parameterBytes.size <= MAX_PARAMETER_BYTES) {
+                "Connector input exceeded the size limit"
+            }
+        } finally {
+            parameterBytes.fill(0)
+        }
+
+        val stored = credentialLookup(connectorId, accountId)
+            ?: throw SecurityException("No credential is stored for this connector account")
+        val accessToken = stored.optString("access_token")
+            .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
+            ?: throw SecurityException("Connector access token is missing")
+        require(stored.optString("token_type").equals("Bearer", true)) {
+            "Unsupported connector token type"
+        }
+        val now = clock()
+        val accessExpiry = stored.optLong("expires_at", 0L).takeIf { it > 0L }
+        if (accessExpiry != null && accessExpiry <= now) {
+            throw SecurityException("Connector access token expired; reauthorization is required")
+        }
+        val refreshExpiry = stored.optLong("refresh_expires_at", 0L).takeIf { it > 0L }
+        if (refreshExpiry != null && refreshExpiry <= now) {
+            throw SecurityException("Connector refresh token expired; reauthorization is required")
+        }
+        val scopeArray = stored.optJSONArray("granted_scopes")
+            ?: throw SecurityException("Connector granted scopes are missing")
+        val grantedScopes = (0 until scopeArray.length()).map { scopeArray.getString(it) }.toSet()
+        if (!operation.requiredScopes.all { it in grantedScopes }) {
+            throw SecurityException("Connector account has not granted the required scopes")
+        }
+
+        val rateKey = "$connectorId:$accountId:$operationId"
+        consumeRateLimit(rateKey, operation.maxCallsPerMinute)
+        val startedAt = clock()
+        auditSink.record(
+            ConnectorAuditEvent(
+                connectorId, accountId, operationId,
+                ConnectorAuditEvent.Status.STARTED, startedAt
+            )
+        )
+
+        val safeCredential = JSONObject()
+            .put("access_token", accessToken)
+            .put("token_type", "Bearer")
+            .put("granted_scopes", JSONArray(grantedScopes))
+        val safeParameters = JSONObject(parameters.toString())
+        val future = executor.submit<JSONObject> {
+            registered.adapter.executeReadOnly(
+                operationId, accountId, safeCredential, safeParameters
+            )
+        }
+
+        val result = try {
+            future.get(operation.timeoutMillis.toLong(), TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            future.cancel(true)
+            auditSink.record(
+                ConnectorAuditEvent(
+                    connectorId, accountId, operationId,
+                    ConnectorAuditEvent.Status.TIMED_OUT, clock(),
+                    (clock() - startedAt).coerceAtLeast(0L)
+                )
+            )
+            throw ConnectorExecutionException("Connector operation timed out")
+        } catch (_: Exception) {
+            future.cancel(true)
+            auditSink.record(
+                ConnectorAuditEvent(
+                    connectorId, accountId, operationId,
+                    ConnectorAuditEvent.Status.FAILED, clock(),
+                    (clock() - startedAt).coerceAtLeast(0L)
+                )
+            )
+            throw ConnectorExecutionException("Connector operation failed")
+        }
+
+        val resultBytes = result.toString().toByteArray(StandardCharsets.UTF_8)
+        try {
+            require(resultBytes.size <= operation.maxResultBytes) {
+                "Connector result exceeded the size limit"
+            }
+        } finally {
+            resultBytes.fill(0)
+        }
+        rejectCredentialFields(result)
+        auditSink.record(
+            ConnectorAuditEvent(
+                connectorId, accountId, operationId,
+                ConnectorAuditEvent.Status.SUCCEEDED, clock(),
+                (clock() - startedAt).coerceAtLeast(0L)
+            )
+        )
+        return JSONObject(result.toString())
+    }
+
+    private fun consumeRateLimit(key: String, maximum: Int) {
+        val window = rateWindows.computeIfAbsent(key) { ArrayDeque() }
+        synchronized(window) {
+            val now = monotonicNanos()
+            while (window.isNotEmpty() && now - window.first() >= RATE_WINDOW_NANOS) {
+                window.removeFirst()
+            }
+            if (window.size >= maximum) {
+                throw ConnectorExecutionException("Connector rate limit reached")
+            }
+            window.addLast(now)
+        }
+    }
+
+    private fun rejectCredentialFields(value: Any?) {
+        when (value) {
+            is JSONObject -> {
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    require(key.lowercase() !in FORBIDDEN_OUTPUT_KEYS) {
+                        "Connector result contained a credential field"
+                    }
+                    rejectCredentialFields(value.opt(key))
+                }
+            }
+            is JSONArray -> for (index in 0 until value.length()) {
+                rejectCredentialFields(value.opt(index))
+            }
+        }
+    }
+
+    override fun close() {
+        executor.shutdownNow()
+    }
+
+    companion object {
+        private const val MAX_CONNECTORS = 64
+        private const val MAX_OPERATIONS = 64
+        private const val MAX_SCOPES = 100
+        private const val MAX_CALLS_PER_MINUTE = 120
+        private const val MAX_TIMEOUT_MILLIS = 30_000
+        private const val MAX_RESULT_BYTES = 256 * 1024
+        private const val MAX_PARAMETER_BYTES = 16 * 1024
+        private const val MAX_TOKEN_LENGTH = 16_384
+        private const val RATE_WINDOW_NANOS = 60_000_000_000L
+        private val FORBIDDEN_OUTPUT_KEYS = setOf(
+            "access_token", "refresh_token", "id_token", "token",
+            "client_secret", "client_assertion", "password", "authorization",
+            "code_verifier", "device_code", "private_key", "api_key", "secret"
+        )
+
+        private fun validScope(value: String): Boolean =
+            value.isNotEmpty() && value.all { it.code in 0x21..0x7e && it != '"' && it.code != 92 }
+    }
+}
