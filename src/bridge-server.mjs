@@ -75,7 +75,7 @@ export function createBridgeServer({
       (!offlineOutbox || typeof offlineOutbox.enqueue !== "function" ||
         typeof offlineOutbox.list !== "function" || typeof offlineOutbox.get !== "function" ||
         typeof offlineOutbox.cancel !== "function" || typeof offlineOutbox.purgeTerminal !== "function")) {
-    throw new TypeError("Offline outbox must implement enqueue, list, get, and cancel.");
+    throw new TypeError("Offline outbox must implement enqueue, list, get, cancel, and purgeTerminal.");
   }
   if (typeof ownerToken !== "string" || ownerToken.length < 32) {
     throw new TypeError("Owner token must contain at least 32 characters.");
@@ -269,6 +269,9 @@ export function createBridgeServer({
         }
         if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
         const body = rawBody.length ? parseJson(rawBody) : {};
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return json(response, 400, { error: "invalid_outbox_purge_request" });
+        }
         const retentionCutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
         const beforeMs = body.beforeMs ?? retentionCutoff;
         if (!Number.isSafeInteger(beforeMs) || beforeMs > retentionCutoff) {
