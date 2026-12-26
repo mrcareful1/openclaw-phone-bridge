@@ -19,3 +19,10 @@ Status: initial deterministic triage engine; it does not browse or verify source
 - Financial transactions, account access, wallet connections, or contacting any subject.
 
 The caller must independently verify source authenticity and current status. This engine only classifies structured evidence already supplied to it; it must not be presented as an automated fraud verdict.
+
+
+## Additional finance calculation slice
+
+A pure unit-economics calculator is now included. It uses integer minor units to avoid floating-point money arithmetic, reports revenue, refunds, cost of sales, contribution profit, operating profit, net profit, cash received, cash costs paid, pending settlements, and receivables separately. Pending amounts are never counted as settled cash or profit.
+
+It supports UGX (zero decimal places) and other explicitly supplied three-letter currency codes. It does not fetch bank/mobile-money data, infer tax obligations, reconcile source documents, or move funds. All results remain dependent on accurate inputs and accounting review.
