@@ -23,7 +23,7 @@ if (missing.length) {
     filePath: path.join(stateDir, "replays.enc"),
     masterKey: process.env.BRIDGE_REPLAY_STORE_KEY
   });
-  const offlineOutbox = createOfflineOutbox({
+  offlineOutbox = createOfflineOutbox({
     filePath: path.join(stateDir, "offline-outbox.enc"),
     masterKey: process.env.BRIDGE_DEVICE_STORE_KEY
   });
@@ -31,7 +31,7 @@ if (missing.length) {
   const gatewayUrl = process.env.OPENCLAW_GATEWAY_TOKEN
     ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
     : undefined;
-  const outboxWorker = gatewayUrl ? createOfflineOutboxWorker({
+  outboxWorker = gatewayUrl ? createOfflineOutboxWorker({
     outbox: offlineOutbox,
     gatewayUrl,
     gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
@@ -43,7 +43,7 @@ if (missing.length) {
     deviceStore,
     approveOwner: async () => true
   });
-  const bridge = createBridgeServer({
+  bridge = createBridgeServer({
     deviceStore,
     replayStore,
     pairingManager,
@@ -73,8 +73,8 @@ if (missing.length) {
     process.once("SIGTERM", shutdown);
   } catch (error) {
     await outboxWorker?.close().catch(() => {});
-    await bridge.close().catch(() => {});
-    await offlineOutbox.close().catch(() => {});
+    await bridge?.close().catch(() => {});
+    await offlineOutbox?.close().catch(() => {});
     process.stderr.write(`Bridge startup failed: ${error.message}\n`);
     process.exitCode = 1;
   }
