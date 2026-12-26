@@ -298,11 +298,22 @@ export function createBridgeServer({
             return json(response, 400, { error: "invalid_offline_chat_request" });
           }
           const payload = { ...body.payload, model: "openclaw/default" };
-          const queued = await offlineOutbox.enqueue({
-            deviceId: device.id,
-            idempotencyKey: body.idempotencyKey,
-            payload
-          });
+          let queued;
+          try {
+            queued = await offlineOutbox.enqueue({
+              deviceId: device.id,
+              idempotencyKey: body.idempotencyKey,
+              payload
+            });
+          } catch (error) {
+            if (/different payload/u.test(error.message)) {
+              return json(response, 409, { error: "idempotency_key_conflict" });
+            }
+            if (/outbox is full/u.test(error.message)) {
+              return json(response, 429, { error: "offline_outbox_full" });
+            }
+            throw error;
+          }
           return json(response, queued.duplicate ? 200 : 202, queued);
         }
 
