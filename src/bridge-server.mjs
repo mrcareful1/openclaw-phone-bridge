@@ -74,7 +74,7 @@ export function createBridgeServer({
   if (offlineOutbox !== undefined &&
       (!offlineOutbox || typeof offlineOutbox.enqueue !== "function" ||
         typeof offlineOutbox.list !== "function" || typeof offlineOutbox.get !== "function" ||
-        typeof offlineOutbox.cancel !== "function")) {
+        typeof offlineOutbox.cancel !== "function" || typeof offlineOutbox.purgeTerminal !== "function")) {
     throw new TypeError("Offline outbox must implement enqueue, list, get, and cancel.");
   }
   if (typeof ownerToken !== "string" || ownerToken.length < 32) {
@@ -261,6 +261,22 @@ export function createBridgeServer({
         const body = parseJson(rawBody);
         const revoked = await deviceStore.revokeDevice(body.deviceId);
         return json(response, revoked ? 200 : 404, { ok: revoked });
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/offline/outbox/purge") {
+        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
+          return json(response, 401, { error: "owner_authentication_required" });
+        }
+        if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
+        const body = rawBody.length ? parseJson(rawBody) : {};
+        const retentionCutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+        const beforeMs = body.beforeMs ?? retentionCutoff;
+        if (!Number.isSafeInteger(beforeMs) || beforeMs > retentionCutoff) {
+          return json(response, 400, { error: "invalid_outbox_purge_cutoff" });
+        }
+        return json(response, 200, {
+          removed: await offlineOutbox.purgeTerminal({ beforeMs })
+        });
       }
 
       if (request.method === "GET" && url.pathname === "/v1/devices") {
