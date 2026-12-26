@@ -94,4 +94,26 @@ class OAuthAuthorizationSessionTest {
         } catch (_: IllegalArgumentException) {}
         assertEquals(0, flow.pendingCount())
     }
+    @Test fun explicitCancellationClearsThePendingPkceVerifierAndCallbackRoute() {
+        val flow = OAuthPkceTransactions()
+        val store: (String, String, String,
+            (OAuthPkceTransactions.TokenExchangeRequest) -> OAuthPkceTransactions.TokenResponse,
+            (OAuthPkceTransactions.TokenResponse) -> String) -> ConnectorCredentialVault.Metadata =
+            { _, _, _, _, _ -> throw AssertionError("Store must not run") }
+        val session = OAuthAuthorizationSession(flow, store, {}, Executor { it.run() })
+        val request = session.begin(
+            "sample-provider", endpoint, OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client", scopes, scopes,
+            { OAuthPkceTransactions.TokenResponse("synthetic-access", "Bearer") },
+            { "verified-subject" }, {}, {}
+        )
+        assertEquals(1, flow.pendingCount())
+        assertTrue(session.cancel())
+        assertEquals(0, flow.pendingCount())
+        assertFalse(OAuthCallbackRouter.dispatch(
+            "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=x&state=${request.state}"
+        ))
+        assertFalse(session.cancel())
+    }
+
 }
