@@ -131,3 +131,25 @@ test("a pre-existing lock fails closed instead of writing concurrently", async t
   await mkdir(`${filePath}.lock`);
   await assert.rejects(journal.verify(), /locked by another process or has a stale lock/u);
 });
+
+
+test("journal refuses symbolic-link paths", async t => {
+  const { journal, filePath } = await fixture(t);
+  await journal.issue(action);
+  const { rm: remove, symlink } = await import("node:fs/promises");
+  const target = `${filePath}.target`;
+  await import("node:fs/promises").then(({ rename }) => rename(filePath, target));
+  await symlink(target, filePath);
+  await assert.rejects(journal.verify(), /symbolic link/u);
+  await assert.rejects(journal.issue(action), /symbolic link/u);
+  await remove(filePath);
+});
+
+test("journal refuses files with group or world permissions", async t => {
+  const { journal, filePath } = await fixture(t);
+  await journal.issue(action);
+  const { chmod } = await import("node:fs/promises");
+  await chmod(filePath, 0o644);
+  await assert.rejects(journal.verify(), /permissions are too broad/u);
+  await assert.rejects(journal.issue(action), /permissions are too broad/u);
+});
