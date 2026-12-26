@@ -27,6 +27,14 @@ function sources() {
       independent: true
     },
     {
+      id: "regulator",
+      type: "regulator",
+      title: "Regulator enforcement decision",
+      url: "https://regulator.example.test/notices/456",
+      retrievedAt: "2026-12-26T10:07:00Z",
+      independent: true
+    },
+    {
       id: "offer",
       type: "party_supplied",
       title: "Promotional message from offer owner",
@@ -105,7 +113,7 @@ test("reserves confirmed-fraud outcome for an independent regulator determinatio
       id: "f1",
       indicator: "authoritative_fraud_determination",
       status: "verified",
-      evidenceIds: ["registry"],
+      evidenceIds: ["regulator"],
       note: "Regulator issued a final fraud determination."
     }]
   }));
