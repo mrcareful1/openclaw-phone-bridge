@@ -88,3 +88,20 @@ This means neither the app-private Claw host nor a return to native Termux curre
 ## CI artifact handling
 
 The workflow is retained as a source/build compatibility experiment against the exact old upstream pin. Its successful build must not be mistaken for a current or installable OpenClaw distribution. The workflow should not publish or retain an APK artifact while the pinned runtime is obsolete and the migration route is unresolved. The build output may be inspected within the CI job only.
+
+
+## Maintainer review findings: migration path and safety boundaries
+
+A maintainer-linked automated review comment on OpenClaw issue #203495 (2026-12-25) adds important detail:
+
+- Current main and v2026.12.20 still retain the temporary-workspace ancestor check that rejects the reported Claw App filesystem layout.
+- Gateway startup now has an in-place state migration path for v24 agent databases, with tests that check schema upgrade and session-row preservation on ordinary temporary directories.
+- That automatic migration has **not** been verified on the affected Claw App device and its app-private filesystem layout.
+- The proposed path-based workaround in upstream PR #203509 is incomplete: the next fs-safe admission check independently rejects the same Android-owned ancestor. Skipping checks based only on an Android-looking path would weaken security on ordinary Linux and is not acceptable.
+- The safe next upstream test is to run v2026.12.20 or newer against a copied v24 database on the actual Claw App runtime, verify session preservation and Gateway readiness, and separately test Doctor recovery.
+
+The maintainer review of native Termux issue #222370 also clarifies that the reported pre-repair recovery-copy refusal is a warning, and may not be the fatal maintenance error. The first fatal error, runtime platform value, exact canonical staging path, and filesystem owner/mode need to be captured on a disposable copy before proposing any fix. Do not use chmod workarounds or path-based exceptions.
+
+The separate Linux PID-namespace sentinel PR [#195664](https://github.com/openclaw/openclaw/pull/195664) remains open and unmerged. It addresses a different process-identity issue and does not fix the Android temp-workspace or SQLite staging ancestor checks described above.
+
+**Updated decision:** The Gateway startup auto-migration is a possible recovery route worth testing on a copied database, not a verified solution. The owner’s existing state remains untouched. No migration, chmod, patch bypass, or install is authorised by this research.
