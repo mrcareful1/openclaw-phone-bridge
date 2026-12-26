@@ -135,16 +135,20 @@ function validateRecord(record) {
 async function atomicWrite(filePath, serialized) {
   const directory = dirname(filePath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = await lstat(directory);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error("Offline outbox directory must be a regular directory.");
+  }
   await chmod(directory, 0o700);
   const temporary = `${filePath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
-  const handle = await open(temporary, "wx", 0o600);
   try {
-    await handle.writeFile(serialized, "utf8");
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  try {
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(serialized, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await rename(temporary, filePath);
     await chmod(filePath, 0o600);
     const dir = await open(directory, "r");
