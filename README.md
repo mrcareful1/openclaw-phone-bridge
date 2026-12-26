@@ -150,3 +150,18 @@ The verifier fails closed if the caller does not provide a per-device nonce cach
 This module is a cryptographic primitive, not a deployed transport. It does not implement device pairing, key storage, revocation, persistent replay storage, TLS, Gateway forwarding, Android UI, or owner approval. No Gateway endpoint is exposed by it. Those pieces must be implemented and tested before any bridge is called operational.
 
 Automated CI validates the request-signing primitive on Node 20, 22, and 24. This does not constitute a live phone-to-Gateway test.
+
+## Owner-approved device pairing
+
+`src/pairing.mjs` adds a host-integrated pairing coordinator:
+
+- Requests receive an eight-digit, cryptographically random, one-time code.
+- Pairing requests expire within five minutes and the queue is capped.
+- Only a hash of the code is retained in memory; failed attempts are capped at five.
+- A valid code is necessary but never sufficient: registration requires the injected `approveOwner` callback to return `true`.
+- The request is consumed before awaiting owner approval, preventing concurrent duplicate registration.
+- A new random device key is generated only after approval and is passed directly to the encrypted device store.
+
+**Integration boundary:** the host must connect `approveOwner` to a trusted, authenticated owner-only control surface. It must never expose that callback as an unauthenticated route or let the requesting device approve itself. Pending requests are intentionally in-memory and disappear on restart; clients must request pairing again. The module is not yet wired to an HTTP server, Android app, or OpenClaw Gateway.
+
+The device vault and pairing coordinator are currently single-process components. Do not run multiple bridge instances against the same vault until cross-process locking and transactional replay-state storage are implemented.
