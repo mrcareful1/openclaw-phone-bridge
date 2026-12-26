@@ -60,6 +60,48 @@ export function createBridgeDeviceClient({
     return data;
   }
 
+  const authenticatedRequest = async ({ method, path, body = "" }) => { method, path, body = "" }) {
+      if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
+          typeof path !== "string" || !path.startsWith("/v1/") ||
+          /[\r\n?#]/u.test(path) || typeof body !== "string") {
+        throw new TypeError("Invalid authenticated bridge request.");
+      }
+      const stored = await credentialStore.getCredential();
+      if (!stored || typeof stored.deviceId !== "string" || !KEY_PATTERN.test(stored.credential || "")) {
+        throw new Error("This device is not paired.");
+      }
+      const timestamp = Date.now();
+      const nonceBytes = cryptoImpl.getRandomValues(new Uint8Array(18));
+      const nonce = bytesToBase64Url(nonceBytes);
+      if (!NONCE_PATTERN.test(nonce)) throw new Error("Could not generate a valid request nonce.");
+      const bodyBytes = new TextEncoder().encode(body);
+      const digest = new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", bodyBytes));
+      const canonical = [method, path, String(timestamp), nonce, hex(digest)].join("\n");
+      const key = await cryptoImpl.subtle.importKey(
+        "raw", base64UrlToBytes(stored.credential),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+      );
+      const signatureBytes = new Uint8Array(await cryptoImpl.subtle.sign(
+        "HMAC", key, new TextEncoder().encode(canonical)
+      ));
+      const response = await fetchImpl(new URL(path, endpoint), {
+        method,
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          "x-bridge-device": stored.deviceId,
+          "x-bridge-timestamp": String(timestamp),
+          "x-bridge-nonce": nonce,
+          "x-bridge-signature": bytesToBase64Url(signatureBytes)
+        },
+        body: method === "GET" || method === "HEAD" ? undefined : body,
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({ error: "invalid_server_response" }));
+      if (!response.ok) throw new Error(data.error || `Bridge request failed (${response.status}).`);
+      return data;
+      };
+
   return Object.freeze({
     async requestPairing(name) {
       if (typeof name !== "string" || !name.trim() || name.length > 80) {
@@ -105,7 +147,7 @@ export function createBridgeDeviceClient({
       if (max_tokens !== undefined) payload.max_tokens = max_tokens;
       if (top_p !== undefined) payload.top_p = top_p;
       try {
-        const result = await this.request({
+        const result = await authenticatedRequest({
           method: "POST",
           path: "/v1/offline/outbox",
           body: JSON.stringify({ idempotencyKey: key, payload })
@@ -119,63 +161,25 @@ export function createBridgeDeviceClient({
     },
 
     async listQueued() {
-      return this.request({ method: "GET", path: "/v1/offline/outbox" });
+      return authenticatedRequest({ method: "GET", path: "/v1/offline/outbox" });
     },
 
     async getQueued(id) {
       if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
         throw new TypeError("Offline queue item ID is invalid.");
       }
-      return this.request({ method: "GET", path: `/v1/offline/outbox/${id}` });
+      return authenticatedRequest({ method: "GET", path: `/v1/offline/outbox/${id}` });
     },
 
     async cancelQueued(id) {
       if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
         throw new TypeError("Offline queue item ID is invalid.");
       }
-      return this.request({ method: "DELETE", path: `/v1/offline/outbox/${id}` });
+      return authenticatedRequest({ method: "DELETE", path: `/v1/offline/outbox/${id}` });
     },
 
-    async request({ method, path, body = "" }) {
-      if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
-          typeof path !== "string" || !path.startsWith("/v1/") ||
-          /[\r\n?#]/u.test(path) || typeof body !== "string") {
-        throw new TypeError("Invalid authenticated bridge request.");
-      }
-      const stored = await credentialStore.getCredential();
-      if (!stored || typeof stored.deviceId !== "string" || !KEY_PATTERN.test(stored.credential || "")) {
-        throw new Error("This device is not paired.");
-      }
-      const timestamp = Date.now();
-      const nonceBytes = cryptoImpl.getRandomValues(new Uint8Array(18));
-      const nonce = bytesToBase64Url(nonceBytes);
-      if (!NONCE_PATTERN.test(nonce)) throw new Error("Could not generate a valid request nonce.");
-      const bodyBytes = new TextEncoder().encode(body);
-      const digest = new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", bodyBytes));
-      const canonical = [method, path, String(timestamp), nonce, hex(digest)].join("\n");
-      const key = await cryptoImpl.subtle.importKey(
-        "raw", base64UrlToBytes(stored.credential),
-        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
-      );
-      const signatureBytes = new Uint8Array(await cryptoImpl.subtle.sign(
-        "HMAC", key, new TextEncoder().encode(canonical)
-      ));
-      const response = await fetchImpl(new URL(path, endpoint), {
-        method,
-        redirect: "error",
-        headers: {
-          "content-type": "application/json",
-          "x-bridge-device": stored.deviceId,
-          "x-bridge-timestamp": String(timestamp),
-          "x-bridge-nonce": nonce,
-          "x-bridge-signature": bytesToBase64Url(signatureBytes)
-        },
-        body: method === "GET" || method === "HEAD" ? undefined : body,
-        cache: "no-store"
-      });
-      const data = await response.json().catch(() => ({ error: "invalid_server_response" }));
-      if (!response.ok) throw new Error(data.error || `Bridge request failed (${response.status}).`);
-      return data;
+    async request(options) {
+      return authenticatedRequest(options);
     }
   });
 }
