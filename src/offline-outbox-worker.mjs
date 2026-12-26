@@ -80,7 +80,11 @@ export function createOfflineOutboxWorker({
         } catch {
           return { status: "gateway_not_ready" };
         }
-        if (!ready.ok) return { status: "gateway_not_ready" };
+        if (!ready.ok) {
+          await ready.body?.cancel().catch(() => {});
+          return { status: "gateway_not_ready" };
+        }
+        await ready.body?.cancel().catch(() => {});
 
         claimed = await outbox.claimNext();
         if (!claimed) return { status: "idle" };
