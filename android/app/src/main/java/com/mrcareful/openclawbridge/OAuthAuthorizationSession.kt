@@ -26,6 +26,24 @@ class OAuthAuthorizationSession(
         return callbackCancelled || transactionCancelled
     }
 
+    /** Starts only a provider adapter admitted by the app's trusted provider registry. */
+    fun begin(
+        adapter: OAuthProviderAdapter,
+        onComplete: (ConnectorCredentialVault.Metadata) -> Unit,
+        onFailure: (Throwable) -> Unit
+    ): OAuthPkceTransactions.AuthorizationRequest = begin(
+        connectorId = adapter.providerId,
+        authorizationEndpoint = adapter.authorizationEndpoint,
+        redirectUri = APP_REDIRECT_URI,
+        clientId = adapter.clientId,
+        requestedScopes = adapter.requestedScopes,
+        allowedScopes = adapter.allowedScopes.toList(),
+        exchangeCode = adapter::exchangeCode,
+        verifyIdentity = adapter::verifyIdentity,
+        onComplete = onComplete,
+        onFailure = onFailure
+    )
+
     fun begin(
         connectorId: String,
         authorizationEndpoint: String,
