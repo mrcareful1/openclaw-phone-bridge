@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
     private lateinit var worker: ExecutorService
+    private val conversation = mutableListOf<Pair<String, String>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,9 +139,47 @@ class MainActivity : Activity() {
         content.addView(heading("Send a message"))
         messageInput = field("Message to OpenClaw", singleLine = false)
         content.addView(messageInput)
-        action("Send message", capture = { messageInput.text.toString() }) { message ->
-            api.chat(message)
-        }
+        content.addView(Button(this).apply {
+            text = "Send message"
+            setOnClickListener {
+                val message = messageInput.text.toString().trim()
+                if (message.isBlank()) {
+                    status.text = "Enter a message first."
+                    return@setOnClickListener
+                }
+                if (conversation.size >= 40) {
+                    status.text = "Conversation limit reached. Clear the conversation to continue."
+                    return@setOnClickListener
+                }
+                val requestMessages = conversation.toList() + ("user" to message)
+                isEnabled = false
+                setBusy(true)
+                worker.execute {
+                    val result = runCatching { api.chat(requestMessages) }.fold(
+                        onSuccess = { it },
+                        onFailure = { "Error: ${it.message ?: it.javaClass.simpleName}" }
+                    )
+                    runOnUiThread {
+                        if (!result.startsWith("Error:")) {
+                            conversation.add("user" to message)
+                            conversation.add("assistant" to result)
+                            messageInput.text.clear()
+                            status.text = "Conversation active (${conversation.size / 2} exchanges).\n\n$result"
+                        } else {
+                            status.text = result
+                        }
+                        isEnabled = true
+                    }
+                }
+            }
+        })
+        content.addView(Button(this).apply {
+            text = "Clear conversation"
+            setOnClickListener {
+                conversation.clear()
+                status.text = "Conversation cleared. Pairing remains unchanged."
+            }
+        })
         content.addView(Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
