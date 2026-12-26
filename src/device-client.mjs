@@ -91,6 +91,51 @@ export function createBridgeDeviceClient({
       await credentialStore.deleteCredential();
     },
 
+    createQueueIdempotencyKey() {
+      return bytesToBase64Url(cryptoImpl.getRandomValues(new Uint8Array(32)));
+    },
+
+    async queueChat({ messages, temperature, max_tokens, top_p, idempotencyKey } = {}) {
+      const key = idempotencyKey || bytesToBase64Url(cryptoImpl.getRandomValues(new Uint8Array(32)));
+      if (!/^[A-Za-z0-9_-]{16,128}$/u.test(key)) {
+        throw new TypeError("Offline queue idempotency key is invalid.");
+      }
+      const payload = { model: "openclaw/default", messages };
+      if (temperature !== undefined) payload.temperature = temperature;
+      if (max_tokens !== undefined) payload.max_tokens = max_tokens;
+      if (top_p !== undefined) payload.top_p = top_p;
+      try {
+        const result = await this.request({
+          method: "POST",
+          path: "/v1/offline/outbox",
+          body: JSON.stringify({ idempotencyKey: key, payload })
+        });
+        return { ...result, idempotencyKey: key };
+      } catch (cause) {
+        const error = new Error(cause?.message || "Offline queue submission failed.", { cause });
+        error.idempotencyKey = key;
+        throw error;
+      }
+    },
+
+    async listQueued() {
+      return this.request({ method: "GET", path: "/v1/offline/outbox" });
+    },
+
+    async getQueued(id) {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
+        throw new TypeError("Offline queue item ID is invalid.");
+      }
+      return this.request({ method: "GET", path: `/v1/offline/outbox/${id}` });
+    },
+
+    async cancelQueued(id) {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
+        throw new TypeError("Offline queue item ID is invalid.");
+      }
+      return this.request({ method: "DELETE", path: `/v1/offline/outbox/${id}` });
+    },
+
     async request({ method, path, body = "" }) {
       if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
           typeof path !== "string" || !path.startsWith("/v1/") ||
