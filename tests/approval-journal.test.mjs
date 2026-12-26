@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +29,31 @@ const action = {
   actionId: "send-message",
   input: { recipient: "person@example.com", body: "hello", nested: { z: 2, a: 1 } }
 };
+
+function consumeInChild(filePath, approvalId) {
+  const moduleUrl = new URL("../src/approval-journal.mjs", import.meta.url).href;
+  const request = { ...action, approvalId };
+  const script = `
+    import { createApprovalJournal } from ${JSON.stringify(moduleUrl)};
+    const journal = createApprovalJournal({ filePath: ${JSON.stringify(filePath)} });
+    try {
+      await journal.consume(${JSON.stringify(request)});
+      process.stdout.write("CONSUMED");
+    } catch (error) {
+      process.stdout.write(error.message);
+      process.exitCode = 2;
+    }
+  `;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    child.once("error", reject);
+    child.once("close", code => resolve({ code, stdout, stderr }));
+  });
+}
 
 test("approval is durable, argument-bound, one-time, and records no raw arguments", async t => {
   const { journal, filePath } = await fixture(t);
@@ -84,4 +110,24 @@ test("journal refuses an incomplete final record", async t => {
   await journal.issue(action);
   await import("node:fs/promises").then(({ appendFile }) => appendFile(filePath, "{partial"));
   await assert.rejects(journal.verify(), /incomplete final record/u);
+});
+
+test("independent Node processes cannot consume the same approval twice", async t => {
+  const { journal, filePath } = await fixture(t);
+  const issued = await journal.issue(action);
+  const results = await Promise.all([
+    consumeInChild(filePath, issued.approvalId),
+    consumeInChild(filePath, issued.approvalId)
+  ]);
+  assert.equal(results.filter(result => result.code === 0 && result.stdout === "CONSUMED").length, 1);
+  assert.equal(results.filter(result => result.code === 2 && /already been consumed/u.test(result.stdout)).length, 1);
+  assert.equal((await journal.verify()).records, 2);
+});
+
+test("a pre-existing lock fails closed instead of writing concurrently", async t => {
+  const { journal, filePath } = await fixture(t);
+  await journal.issue(action);
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(`${filePath}.lock`);
+  await assert.rejects(journal.verify(), /locked by another process or has a stale lock/u);
 });
