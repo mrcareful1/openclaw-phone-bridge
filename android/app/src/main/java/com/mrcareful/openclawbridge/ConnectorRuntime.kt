@@ -3,6 +3,7 @@ package com.mrcareful.openclawbridge
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -45,7 +46,7 @@ interface ConnectorAdapter {
 
 data class ConnectorAuditEvent(
     val connectorId: String,
-    val accountId: String,
+    val accountRef: String,
     val operationId: String,
     val status: Status,
     val occurredAtMillis: Long,
@@ -156,7 +157,7 @@ class ConnectorRuntime(
             ?: throw ConnectorExecutionException("Connector operation is not installed")
         if (operation.access != ConnectorAccess.READ_ONLY) {
             auditSink.record(ConnectorAuditEvent(
-                connectorId, accountId, operationId,
+                connectorId, auditAccountRef(accountId), operationId,
                 ConnectorAuditEvent.Status.DENIED, clock()
             ))
             throw SecurityException("Write-capable connector operations are disabled")
@@ -174,23 +175,23 @@ class ConnectorRuntime(
         }
 
         val stored = credentialLookup(connectorId, accountId)
-            ?: deny(connectorId, accountId, operationId, "No credential is stored for this connector account")
+            ?: deny(connectorId, auditAccountRef(accountId), operationId, "No credential is stored for this connector account")
         val accessToken = stored.optString("access_token")
             .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
-            ?: deny(connectorId, accountId, operationId, "Connector access token is missing")
+            ?: deny(connectorId, auditAccountRef(accountId), operationId, "Connector access token is missing")
         if (!stored.optString("token_type").equals("Bearer", true)) {
-            deny(connectorId, accountId, operationId, "Unsupported connector token type")
+            deny(connectorId, auditAccountRef(accountId), operationId, "Unsupported connector token type")
         }
         val now = clock()
         val accessExpiry = stored.optLong("expires_at", 0L).takeIf { it > 0L }
         if (accessExpiry != null && accessExpiry <= now) {
-            deny(connectorId, accountId, operationId, "Connector access token expired; reauthorization is required")
+            deny(connectorId, auditAccountRef(accountId), operationId, "Connector access token expired; reauthorization is required")
         }
         val scopeArray = stored.optJSONArray("granted_scopes")
-            ?: deny(connectorId, accountId, operationId, "Connector granted scopes are missing")
+            ?: deny(connectorId, auditAccountRef(accountId), operationId, "Connector granted scopes are missing")
         val grantedScopes = (0 until scopeArray.length()).map { scopeArray.getString(it) }.toSet()
         if (!operation.requiredScopes.all { it in grantedScopes }) {
-            deny(connectorId, accountId, operationId, "Connector account has not granted the required scopes")
+            deny(connectorId, auditAccountRef(accountId), operationId, "Connector account has not granted the required scopes")
         }
 
         val rateKey = "$connectorId:$accountId:$operationId"
@@ -198,7 +199,7 @@ class ConnectorRuntime(
             consumeRateLimit(rateKey, operation.maxCallsPerMinute)
         } catch (_: ConnectorExecutionException) {
             auditSink.record(ConnectorAuditEvent(
-                connectorId, accountId, operationId,
+                connectorId, auditAccountRef(accountId), operationId,
                 ConnectorAuditEvent.Status.DENIED, clock()
             ))
             throw ConnectorExecutionException("Connector rate limit reached")
@@ -206,7 +207,7 @@ class ConnectorRuntime(
         val startedAt = clock()
         auditSink.record(
             ConnectorAuditEvent(
-                connectorId, accountId, operationId,
+                connectorId, auditAccountRef(accountId), operationId,
                 ConnectorAuditEvent.Status.STARTED, startedAt
             )
         )
@@ -229,7 +230,7 @@ class ConnectorRuntime(
             Thread.currentThread().interrupt()
             auditSink.record(
                 ConnectorAuditEvent(
-                    connectorId, accountId, operationId,
+                    connectorId, auditAccountRef(accountId), operationId,
                     ConnectorAuditEvent.Status.FAILED, clock(),
                     (clock() - startedAt).coerceAtLeast(0L)
                 )
@@ -239,7 +240,7 @@ class ConnectorRuntime(
             future.cancel(true)
             auditSink.record(
                 ConnectorAuditEvent(
-                    connectorId, accountId, operationId,
+                    connectorId, auditAccountRef(accountId), operationId,
                     ConnectorAuditEvent.Status.TIMED_OUT, clock(),
                     (clock() - startedAt).coerceAtLeast(0L)
                 )
@@ -249,7 +250,7 @@ class ConnectorRuntime(
             future.cancel(true)
             auditSink.record(
                 ConnectorAuditEvent(
-                    connectorId, accountId, operationId,
+                    connectorId, auditAccountRef(accountId), operationId,
                     ConnectorAuditEvent.Status.FAILED, clock(),
                     (clock() - startedAt).coerceAtLeast(0L)
                 )
@@ -269,7 +270,7 @@ class ConnectorRuntime(
             rejectCredentialFields(result)
         } catch (_: Exception) {
             auditSink.record(ConnectorAuditEvent(
-                connectorId, accountId, operationId,
+                connectorId, auditAccountRef(accountId), operationId,
                 ConnectorAuditEvent.Status.FAILED, clock(),
                 (clock() - startedAt).coerceAtLeast(0L)
             ))
@@ -277,13 +278,18 @@ class ConnectorRuntime(
         }
         auditSink.record(
             ConnectorAuditEvent(
-                connectorId, accountId, operationId,
+                connectorId, auditAccountRef(accountId), operationId,
                 ConnectorAuditEvent.Status.SUCCEEDED, clock(),
                 (clock() - startedAt).coerceAtLeast(0L)
             )
         )
         return JSONObject(result.toString())
     }
+
+    private fun auditAccountRef(accountId: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(accountId.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private fun deny(
         connectorId: String,
@@ -292,7 +298,7 @@ class ConnectorRuntime(
         message: String
     ): Nothing {
         auditSink.record(ConnectorAuditEvent(
-            connectorId, accountId, operationId,
+            connectorId, auditAccountRef(accountId), operationId,
             ConnectorAuditEvent.Status.DENIED, clock()
         ))
         throw SecurityException(message)
