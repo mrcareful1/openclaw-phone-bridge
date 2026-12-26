@@ -29,10 +29,15 @@ small{color:#b6c2cf}#status{white-space:pre-wrap}
 <h2>Pending devices</h2>
 <div id="pending"><small>Authenticate to view requests.</small></div>
 </section>
+<section>
+<h2>Registered devices</h2>
+<div id="devices"><small>Authenticate to view devices.</small></div>
+</section>
 <p id="status" role="status" aria-live="polite"></p>
 <script>
 const tokenInput=document.querySelector("#token");
 const pending=document.querySelector("#pending");
+const devices=document.querySelector("#devices");
 const status=document.querySelector("#status");
 async function api(path,method="GET",body){
  const headers={authorization:"Bearer "+tokenInput.value};
@@ -45,8 +50,8 @@ async function api(path,method="GET",body){
 function message(text){status.textContent=text}
 async function load(){
  pending.replaceChildren();
- const data=await api("/v1/pairing/pending");
- if(!data.pending.length){pending.textContent="No pending pairing requests.";return}
+ const [data,registered]=await Promise.all([api("/v1/pairing/pending"),api("/v1/devices")]);
+ if(!data.pending.length){pending.textContent="No pending pairing requests."}
  for(const item of data.pending){
   const row=document.createElement("div");row.className="item";
   const name=document.createElement("strong");name.textContent=item.name;
@@ -64,6 +69,25 @@ async function load(){
    catch(error){reject.disabled=false;message(error.message)}
   });
   row.append(name,meta,approve,reject);pending.append(row);
+ }
+ devices.replaceChildren();
+ if(!registered.devices.length){devices.textContent="No registered devices.";return}
+ for(const device of registered.devices){
+  const row=document.createElement("div");row.className="item";
+  const name=document.createElement("strong");name.textContent=device.name+" · "+device.status;
+  const meta=document.createElement("p");meta.textContent="ID "+device.id+" · added "+device.createdAt;
+  row.append(name,meta);
+  if(device.status==="active"){
+   const revoke=document.createElement("button");revoke.className="danger";revoke.textContent="Revoke access";
+   revoke.addEventListener("click",async()=>{
+    if(!confirm("Revoke access for "+device.name+"?"))return;
+    revoke.disabled=true;
+    try{await api("/v1/devices/revoke","POST",{deviceId:device.id});message("Device access revoked.");await load()}
+    catch(error){revoke.disabled=false;message(error.message)}
+   });
+   row.append(revoke);
+  }
+  devices.append(row);
  }
 }
 document.querySelector("#load").addEventListener("click",()=>load().catch(error=>message(error.message)));
