@@ -116,4 +116,41 @@ class OAuthAuthorizationSessionTest {
         assertFalse(session.cancel())
     }
 
+    @Test fun onlyProvidersInTheTrustedRegistryCanStartAuthorization() {
+        val flow = OAuthPkceTransactions()
+        var launched: String? = null
+        val adapter = object : OAuthProviderAdapter {
+            override val providerId = "registered-provider"
+            override val displayName = "Registered Provider"
+            override val authorizationEndpoint = endpoint
+            override val clientId = "public-client"
+            override val requestedScopes = scopes
+            override val allowedScopes = scopes.toSet()
+            override fun exchangeCode(request: OAuthPkceTransactions.TokenExchangeRequest) =
+                OAuthPkceTransactions.TokenResponse("synthetic-access", "Bearer", grantedScopes = scopes)
+            override fun verifyIdentity(token: OAuthPkceTransactions.TokenResponse) = "verified-subject"
+        }
+        val registry = OAuthProviderRegistry(listOf(adapter))
+        val store: (String, String, String,
+            (OAuthPkceTransactions.TokenExchangeRequest) -> OAuthPkceTransactions.TokenResponse,
+            (OAuthPkceTransactions.TokenResponse) -> String) -> ConnectorCredentialVault.Metadata =
+            { _, _, _, _, _ -> throw AssertionError("No callback expected in this test") }
+        val session = OAuthAuthorizationSession(flow, store, { launched = it }, Executor { it.run() })
+
+        try {
+            session.begin(registry, "not-installed", {}, {})
+            fail("Unregistered providers must not start")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(0, flow.pendingCount())
+
+        val request = session.begin(registry, "registered-provider", {}, {})
+        assertTrue(launched!!.startsWith(endpoint))
+        assertEquals(1, flow.pendingCount())
+        assertTrue(session.cancel())
+        assertEquals(0, flow.pendingCount())
+        assertFalse(OAuthCallbackRouter.dispatch(
+            "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=x&state=${request.state}"
+        ))
+    }
+
 }
