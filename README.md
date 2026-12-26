@@ -240,14 +240,18 @@ The client requires an injected `credentialStore` implementing `getCredential`, 
 
 Because the current bridge binds only to loopback, the client must run on the same Android device (or another process with access to that device's loopback interface). A remote device cannot reach this listener. Remote pairing requires a separately designed TLS transport and must not be enabled by changing the bind address alone.
 
-## Native Android app foundation
+## Native Android companion (implementation foundation)
 
-A minimal Android application now lives under `android/`:
+The `android/` application now includes a native loopback client:
 
-- `BridgeCredentialStore.kt` encrypts the device ID and 32-byte bridge credential with AES-256-GCM.
-- The AES key is generated and retained by Android Keystore; the encrypted record alone is stored in app-private SharedPreferences.
-- Android app backup is disabled so the encrypted record is not copied to another device without its Keystore key.
-- The app shell displays whether a credential can be read and offers an explicit local clear action.
-- The Android build is checked separately by `.github/workflows/android-checks.yml`.
+- `BridgeCredentialStore.kt` encrypts the device ID and 32-byte credential with AES-256-GCM. The AES key is generated and retained by Android Keystore; only the encrypted record is stored in app-private SharedPreferences.
+- Android backup is disabled so encrypted records are not copied without the device-bound Keystore key.
+- `BridgeRequestSigner.kt` signs requests with the same HMAC-SHA256 canonical format as `src/request-auth.mjs`. A deterministic golden-vector test checks the exact Node-compatible signature.
+- `BridgeApiClient.kt` requests pairing, claims an owner-approved credential, checks bridge status, and sends non-streaming chat requests.
+- `MainActivity.kt` provides pairing, status, chat, and local credential-clear screens. Network operations run off the UI thread.
+- The app permits cleartext only to the loopback address `127.0.0.1`; other destinations remain cleartext-disabled.
+- `.github/workflows/android-checks.yml` defines a Gradle APK assembly check.
 
-This is a storage/app-shell foundation, **not yet a functioning Android companion**. Pairing network transport, owner approval UX, signed chat requests, reconnect/background behavior, and a live Gateway connection are still to be implemented and tested. The Kotlin adapter has not yet been run on the owner's handset; CI APK assembly verifies compilation, not device Keystore behavior. Do not enter a real credential into this prototype until the Android app has passed handset testing and the pairing transport is complete.
+**Current boundary:** this is not yet a verified live companion. The bridge server still binds to `127.0.0.1:18790`, so it must be running on the same Android device for the app to reach it. The owner must approve pairing in the local owner console before the phone can claim its credential. The Gateway must already be running and its token-authenticated Chat Completions endpoint enabled before chat forwarding works.
+
+The native transport has not yet been tested on the owner's handset. CI compilation does not verify Android Keystore behavior, local loopback reachability, owner approval, or a live Gateway response. Do not enter a real credential until those device-level checks pass. No remote listener, public endpoint, or paid host is introduced by this implementation.
