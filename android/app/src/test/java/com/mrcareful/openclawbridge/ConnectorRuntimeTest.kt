@@ -16,6 +16,7 @@ class ConnectorRuntimeTest {
         .put("access_token", "synthetic-access")
         .put("refresh_token", "synthetic-refresh")
         .put("token_type", "Bearer")
+        .put("provider_account_ref", accountId)
         .put("granted_scopes", org.json.JSONArray(scopes))
         .put("expires_at", expiresAt)
         .apply { refreshExpiresAt?.let { put("refresh_expires_at", it) } }
