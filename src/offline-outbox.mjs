@@ -490,13 +490,13 @@ export function createOfflineOutbox({
           throw new TypeError("Purge cutoff must be a valid timestamp no later than now.");
         }
         const records = await load();
-        expireRecords(records, nowMs);
+        const expired = expireRecords(records, nowMs);
         const terminal = new Set(["delivered", "failed", "cancelled", "expired"]);
         const retained = records.filter(record =>
           !terminal.has(record.status) || record.expiresAt + MAX_TTL_MS > beforeMs
         );
         const removed = records.length - retained.length;
-        if (removed) await save(retained);
+        if (removed || expired) await save(retained);
         return removed;
       });
     },
