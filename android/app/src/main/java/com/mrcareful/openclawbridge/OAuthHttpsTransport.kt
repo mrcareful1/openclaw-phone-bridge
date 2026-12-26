@@ -33,6 +33,9 @@ class OAuthHttpsTransport(
     fun postForm(endpoint: String, parameters: Map<String, String>): JSONObject {
         require(parameters.isNotEmpty() && parameters.size <= 32)
         require(parameters.keys.all { it.matches(Regex("^[A-Za-z0-9_.-]{1,64}$")) })
+        require(parameters.keys.all { it in PUBLIC_OAUTH_PARAMETERS }) {
+            "Unsupported public OAuth token parameter"
+        }
         require(parameters.keys.none {
             it.equals("client_secret", true) || it.equals("client_assertion", true) ||
                 it.equals("client_assertion_type", true)
@@ -143,6 +146,9 @@ class OAuthHttpsTransport(
         private const val MAX_REQUEST_BYTES = 64 * 1024
         private const val MAX_FORM_VALUE_LENGTH = 16 * 1024
         private const val MAX_TOKEN_LENGTH = 16_384
+        private val PUBLIC_OAUTH_PARAMETERS = setOf(
+            "grant_type", "client_id", "code", "redirect_uri", "code_verifier", "refresh_token", "scope"
+        )
 
         fun validateEndpoint(value: String): URI {
             val uri = URI(value)
