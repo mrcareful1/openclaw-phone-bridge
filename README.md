@@ -239,3 +239,15 @@ The claim endpoint is intentionally unauthenticated beyond possession of the hig
 The client requires an injected `credentialStore` implementing `getCredential`, `setCredential`, and `deleteCredential`. This must be backed by Android Keystore or another platform-protected secret store. **Do not implement it with localStorage, sessionStorage, IndexedDB, preferences, or a plaintext file.** No insecure fallback is provided. The repository contains the adapter contract and an integration test using an in-memory test store; it does not yet include a native Android application or a production Keystore adapter.
 
 Because the current bridge binds only to loopback, the client must run on the same Android device (or another process with access to that device's loopback interface). A remote device cannot reach this listener. Remote pairing requires a separately designed TLS transport and must not be enabled by changing the bind address alone.
+
+## Native Android app foundation
+
+A minimal Android application now lives under `android/`:
+
+- `BridgeCredentialStore.kt` encrypts the device ID and 32-byte bridge credential with AES-256-GCM.
+- The AES key is generated and retained by Android Keystore; the encrypted record alone is stored in app-private SharedPreferences.
+- Android app backup is disabled so the encrypted record is not copied to another device without its Keystore key.
+- The app shell displays whether a credential can be read and offers an explicit local clear action.
+- The Android build is checked separately by `.github/workflows/android-checks.yml`.
+
+This is a storage/app-shell foundation, **not yet a functioning Android companion**. Pairing network transport, owner approval UX, signed chat requests, reconnect/background behavior, and a live Gateway connection are still to be implemented and tested. The Kotlin adapter has not yet been run on the owner's handset; CI APK assembly verifies compilation, not device Keystore behavior. Do not enter a real credential into this prototype until the Android app has passed handset testing and the pairing transport is complete.
