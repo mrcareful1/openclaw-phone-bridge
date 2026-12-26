@@ -180,3 +180,26 @@ The device vault and pairing coordinator are currently single-process components
 The verifier's `deviceId` must come from the trusted device-registry lookup associated with the key that was used to verify the request. Never trust a device ID supplied by the unauthenticated client. The replay-store encryption key must be kept separately from the repository and protected device-store key.
 
 **Operational limit:** this file-backed implementation is single-process only. It is not safe for multiple bridge processes or hosts sharing the same file because it does not provide cross-process transactions/locking. Use exactly one bridge process until a transactional shared database/locking layer is implemented. The durable verifier is a tested library component, not yet connected to a running HTTP bridge or Gateway.
+
+## Loopback bridge control server (prototype)
+
+`src/bridge-server.mjs` and `scripts/start-bridge.mjs` provide a small Node.js HTTP control server bound explicitly to `127.0.0.1`. It includes:
+
+- A loopback health endpoint that reports the Gateway as **not connected**.
+- Pairing request creation, with pending-pairing review and approval protected by a separate owner bearer token.
+- A device listing endpoint protected by owner authentication.
+- HMAC-authenticated device request verification backed by the encrypted durable replay ledger.
+- Bounded JSON request bodies, strict loopback Host-header validation, no-store responses, and conservative HTTP timeouts.
+
+### Starting the prototype
+
+Set these secrets outside the repository before starting it:
+
+- `BRIDGE_DEVICE_STORE_KEY`: independent 32-byte base64url key for the encrypted device vault.
+- `BRIDGE_REPLAY_STORE_KEY`: a different independent 32-byte base64url key for the encrypted replay ledger.
+- `BRIDGE_OWNER_TOKEN`: a random owner-only bearer token of at least 32 characters.
+- Optional: `BRIDGE_STATE_DIR` (defaults to `~/.openclaw-phone-bridge`) and `BRIDGE_PORT` (defaults to `18790`).
+
+Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
+
+**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and credentials are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The server does not yet forward messages to OpenClaw, implement TLS/remote transport, provide a browser/Android owner UI, or support multiple processes. Its `/v1/status` endpoint explicitly reports `gateway: not_connected`. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
