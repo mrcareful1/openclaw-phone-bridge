@@ -90,6 +90,20 @@ export function createBridgeServer({
     gatewayEndpoint = parsed;
   }
 
+  async function gatewayReadiness() {
+    if (!gatewayEndpoint) return "not_connected";
+    try {
+      const result = await fetch(new URL("/readyz", gatewayEndpoint), {
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(2000)
+      });
+      return result.ok ? "ready" : "not_ready";
+    } catch {
+      return "not_ready";
+    }
+  }
+
   async function forwardChat(body, response) {
     if (!gatewayEndpoint) return json(response, 503, { error: "gateway_not_configured" });
     const payload = parseJson(body);
@@ -157,7 +171,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "GET" && url.pathname === "/healthz") {
-        return json(response, 200, { ok: true, service: "openclaw-phone-bridge", gateway: gatewayEndpoint ? "configured" : "not_connected" });
+        return json(response, 200, { ok: true, service: "openclaw-phone-bridge", gateway: await gatewayReadiness() });
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
@@ -244,7 +258,7 @@ export function createBridgeServer({
         }, { replayStore, deviceId: device.id });
         if (!verified.ok) return json(response, 401, { error: verified.reason });
         if (request.method === "GET" && url.pathname === "/v1/status") {
-          return json(response, 200, { ok: true, gateway: gatewayEndpoint ? "configured" : "not_connected" });
+          return json(response, 200, { ok: true, gateway: await gatewayReadiness() });
         }
         if (request.method === "POST" && url.pathname === "/v1/chat/completions") {
           return forwardChat(rawBody, response);
