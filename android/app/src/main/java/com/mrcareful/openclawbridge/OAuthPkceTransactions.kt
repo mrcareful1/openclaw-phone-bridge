@@ -210,9 +210,7 @@ class OAuthPkceTransactions(
         val uri = URI(value)
         val scheme = uri.scheme.orEmpty()
         val isHttps = scheme.equals("https", true)
-        val isPrivateScheme = scheme.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]{1,31}$")) &&
-            !scheme.equals("http", true) && !scheme.equals("javascript", true) &&
-            !scheme.equals("data", true)
+        val isPrivateScheme = scheme.equals("openclawbridge", true)
         require((isHttps || isPrivateScheme) && uri.rawUserInfo == null &&
             uri.rawFragment == null && uri.rawQuery == null) {
             "OAuth redirect URI must be a secure, fixed URI without credentials, query, or fragment"
