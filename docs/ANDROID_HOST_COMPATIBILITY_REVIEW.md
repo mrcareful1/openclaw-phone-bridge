@@ -146,3 +146,19 @@ The app is therefore a possible separate fresh-install environment, but it is no
 The official OpenClaw Android companion documentation is at https://docs.openclaw.ai/platforms/android. The community host source and its compatibility/version pin are documented at https://github.com/AidanPark/openclaw-android. Its no-Termux mode is still an embedded terminal/runtime; it removes the separate Termux app requirement, not the underlying terminal environment.
 
 **Updated route assessment:** Do not switch the existing owner installation to the official companion app expecting a local Gateway. Keep the community Claw app as a potential parallel, isolated test only after a recoverable backup of current state is available and the user explicitly approves the phone-side install. The existing Gateway and owner data remain untouched.
+
+
+## Source-level explanation of the 2026.12.21 fit failure
+
+A direct source read of OpenClaw v2026.12.21 confirms that `src/infra/gateway-lock-payload.ts` now reads `/proc/self/ns/pid` with `readlinkSync`, then validates a Linux namespace requiring a PID namespace inode. On read/validation failure it caches and returns `null`. The older Android patch searches for a different `statSync(...).ino.toString()` expression, so its pattern no longer matches the built Gateway-lock bundles.
+
+The downstream recovery classifier returns `unknown` when the current process namespace is unavailable. Therefore, simply treating the new catch-and-return-null code as an already-fixed Android case would be unsafe: it can still fail closed when examining a prior lock. Any replacement must provide a trustworthy Android process/boot identity without weakening namespace isolation on ordinary Linux or containers, and must be verified on the affected handset.
+
+The same 2026.12.21 fit log reports native-copy fallback shape changes in `container-env-file.resource.js`, `shared-worker-host-root-impl`, and `managed-handoff-runtime`. Those are separate from the PID namespace change and must be handled individually. The 2026.12.21 package's `@openclaw/fs-safe` dependency is 0.29.1; current fs-safe documentation has since described placeholder-rename copy fallback for Android/Termux, but that later behavior must not be assumed to exist in 0.29.1 or in OpenClaw's other bundled copies.
+
+References:
+- OpenClaw v2026.12.21 source: https://github.com/openclaw/openclaw/blob/v2026.12.21/src/infra/gateway-lock-payload.ts
+- OpenClaw v2026.12.21 lock classification: https://github.com/openclaw/openclaw/blob/v2026.12.21/src/infra/gateway-lock-recovery-namespace.ts
+- Current fs-safe copy behavior: https://github.com/openclaw/fs-safe/blob/main/docs/writing.md
+
+**Decision:** keep the candidate version gate failing. Do not label these patterns as harmless or bypass the checks until a replacement patch and device-level tests prove the same lock ownership and file-publication guarantees.
