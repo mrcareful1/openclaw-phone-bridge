@@ -19,6 +19,8 @@ jobs:
           node-version: 24
       - name: Check JavaScript syntax
         run: |
+          node --check src/bridge-server.mjs
+          node --check scripts/start-bridge.mjs
           node --check scripts/check-gateway.mjs
           node --check scripts/diagnose-android-namespace.mjs
           node --check scripts/apply-android-namespace-fix.mjs
