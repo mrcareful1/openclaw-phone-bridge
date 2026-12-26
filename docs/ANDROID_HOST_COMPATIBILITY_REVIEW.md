@@ -105,3 +105,8 @@ The maintainer review of native Termux issue #222370 also clarifies that the rep
 The separate Linux PID-namespace sentinel PR [#195664](https://github.com/openclaw/openclaw/pull/195664) remains open and unmerged. It addresses a different process-identity issue and does not fix the Android temp-workspace or SQLite staging ancestor checks described above.
 
 **Updated decision:** The Gateway startup auto-migration is a possible recovery route worth testing on a copied database, not a verified solution. The owner’s existing state remains untouched. No migration, chmod, patch bypass, or install is authorised by this research.
+
+
+### Previously published CI artifacts
+
+Earlier workflow runs published short-lived debug APK artifacts before the upload step was removed. Those historical artifacts may remain downloadable until their GitHub retention expiry (the checked artifacts were due to expire 2027-01-02). They are obsolete OpenClaw 2026.10.2 builds and must not be installed or treated as supported releases. The current workflow no longer publishes APK artifacts.
