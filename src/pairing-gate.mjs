@@ -2,7 +2,11 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
-function digest(value) {\n  return createHash("sha256").update(value).digest();\n}\n\nfunction token() {
+function digest(value) {
+  return createHash("sha256").update(value).digest();
+}
+
+function token() {
   return randomBytes(32).toString("base64url");
 }
 
