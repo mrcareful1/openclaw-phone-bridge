@@ -197,7 +197,8 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         if (typeof approvedBy !== "string" || !approvedBy.trim()) throw new TypeError("Owner approver is required.");
         const records = await load();
         const record = records.find(item => item.id === id);
-        if (!record || record.status !== "candidate" || record.evidence !== "owner-confirmed" ||\n            (record.scope === "session" && record.expiresAt <= now())) return null;
+        if (!record || record.status !== "candidate" || record.evidence !== "owner-confirmed" ||
+            (record.scope === "session" && record.expiresAt <= now())) return null;
         for (const previous of records) {
           if (previous.id !== record.id && previous.scope === record.scope &&
               previous.subjectId === record.subjectId && previous.key === record.key &&
