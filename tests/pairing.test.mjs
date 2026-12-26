@@ -98,3 +98,34 @@ test("a pairing request is one-use even when owner approval is attempted twice",
   assert.deepEqual(second, { ok: false, reason: "request_missing_or_expired" });
   assert.equal(f.added.length, 1);
 });
+
+test("concurrent approval attempts can register a pairing request only once", async () => {
+  let releaseApproval;
+  let approvalStarted;
+  const started = new Promise(resolve => { approvalStarted = resolve; });
+  const gate = new Promise(resolve => { releaseApproval = resolve; });
+  const added = [];
+  const manager = createPairingManager({
+    deviceStore: { async addDevice(record) {
+      added.push(record);
+      return { id: "only-device", name: record.name, status: "active" };
+    } },
+    approveOwner: async () => {
+      approvalStarted();
+      await gate;
+      return true;
+    }
+  });
+  const request = manager.requestPairing({ name: "Phone" });
+  const first = manager.approvePairing({
+    requestId: request.requestId, pairingCode: request.pairingCode
+  });
+  await started;
+  const second = await manager.approvePairing({
+    requestId: request.requestId, pairingCode: request.pairingCode
+  });
+  assert.deepEqual(second, { ok: false, reason: "request_missing_or_expired" });
+  releaseApproval();
+  assert.equal((await first).ok, true);
+  assert.equal(added.length, 1);
+});
