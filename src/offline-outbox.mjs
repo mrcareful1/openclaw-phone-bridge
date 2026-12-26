@@ -4,7 +4,7 @@ import {
 import {
   chmod, lstat, mkdir, open, readFile, rename, unlink
 } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, resolve } from "node:path";
 
 const FORMAT = "openclaw-phone-bridge-offline-outbox-v1";
 const KEY_BYTES = 32;
@@ -171,7 +171,7 @@ export function createOfflineOutbox({
   maxEntries = MAX_ENTRIES,
   maxPerDevice = MAX_PER_DEVICE
 }) {
-  if (typeof filePath !== "string" || !filePath.trim() || !resolve(filePath)) {
+  if (typeof filePath !== "string" || !isAbsolute(filePath)) {
     throw new TypeError("An outbox file path is required.");
   }
   if (typeof clock !== "function") throw new TypeError("clock must be a function.");
@@ -312,6 +312,7 @@ export function createOfflineOutbox({
 
     list({ deviceId, nowMs = clock() } = {}) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         if (deviceId !== undefined && (typeof deviceId !== "string" || !deviceId)) {
           throw new TypeError("deviceId is invalid.");
         }
@@ -335,6 +336,7 @@ export function createOfflineOutbox({
 
     get({ id, deviceId }) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         const records = await load();
         const record = records.find(item => item.id === id && item.deviceId === deviceId);
         if (!record) return null;
@@ -345,6 +347,7 @@ export function createOfflineOutbox({
 
     claimNext({ nowMs = clock() } = {}) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         const records = await load();
         let changed = false;
         for (const record of records) {
@@ -381,6 +384,7 @@ export function createOfflineOutbox({
 
     markDelivered({ id, claimToken, response, responseStatus = 200, nowMs = clock() }) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         if (!response || typeof response !== "object" || Array.isArray(response)) {
           throw new TypeError("Delivered response must be a JSON object.");
         }
@@ -411,6 +415,10 @@ export function createOfflineOutbox({
 
     markUnknown({ id, claimToken, reason = "delivery_outcome_unknown", nowMs = clock() }) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0 ||
+            typeof reason !== "string" || !/^[a-z0-9_-]{1,80}$/u.test(reason)) {
+          throw new TypeError("Outbox unknown outcome code is invalid.");
+        }
         const records = await load();
         const record = records.find(item => item.id === id);
         if (!record || record.status !== "processing" ||
@@ -429,6 +437,10 @@ export function createOfflineOutbox({
 
     markFailed({ id, claimToken, reason = "delivery_rejected", nowMs = clock() }) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0 ||
+            typeof reason !== "string" || !/^[a-z0-9_-]{1,80}$/u.test(reason)) {
+          throw new TypeError("Outbox failure code is invalid.");
+        }
         const records = await load();
         const record = records.find(item => item.id === id);
         if (!record || record.status !== "processing" ||
@@ -459,9 +471,10 @@ export function createOfflineOutbox({
     },
 
     async close() {
+      if (closed) return;
+      closed = true;
       await queue;
       key.fill(0);
-      closed = true;
     }
   });
 }
