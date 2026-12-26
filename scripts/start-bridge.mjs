@@ -32,7 +32,11 @@ if (missing.length) {
     deviceStore,
     replayStore,
     pairingManager,
-    ownerToken: process.env.BRIDGE_OWNER_TOKEN
+    ownerToken: process.env.BRIDGE_OWNER_TOKEN,
+    gatewayUrl: process.env.OPENCLAW_GATEWAY_TOKEN
+      ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
+      : undefined,
+    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
   });
 
   try {
