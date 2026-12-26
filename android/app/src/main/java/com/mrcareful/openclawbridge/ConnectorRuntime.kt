@@ -178,17 +178,13 @@ class ConnectorRuntime(
         val accessToken = stored.optString("access_token")
             .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
             ?: deny(connectorId, accountId, operationId, "Connector access token is missing")
-        require(stored.optString("token_type").equals("Bearer", true)) {
-            "Unsupported connector token type"
+        if (!stored.optString("token_type").equals("Bearer", true)) {
+            deny(connectorId, accountId, operationId, "Unsupported connector token type")
         }
         val now = clock()
         val accessExpiry = stored.optLong("expires_at", 0L).takeIf { it > 0L }
         if (accessExpiry != null && accessExpiry <= now) {
             deny(connectorId, accountId, operationId, "Connector access token expired; reauthorization is required")
-        }
-        val refreshExpiry = stored.optLong("refresh_expires_at", 0L).takeIf { it > 0L }
-        if (refreshExpiry != null && refreshExpiry <= now) {
-            deny(connectorId, accountId, operationId, "Connector refresh token expired; reauthorization is required")
         }
         val scopeArray = stored.optJSONArray("granted_scopes")
             ?: deny(connectorId, accountId, operationId, "Connector granted scopes are missing")
