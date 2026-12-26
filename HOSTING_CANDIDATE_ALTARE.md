@@ -47,13 +47,13 @@ OpenClaw's published absolute minimum is 1 vCPU, 1 GiB RAM and about 500 MiB fre
 
 ## Recommended deployment shape (not yet executed)
 
-1. Use Altare Docker Apps with the official prebuilt OpenClaw image, not a source build. Confirm the image has a linux/amd64 manifest before deployment.
+1. Use Altare Docker Apps with the official prebuilt OpenClaw image, not a source build. Altare documents Docker Apps as linux/amd64-only and can inspect the image's digest, exposed ports and runtime user before creation. Confirm the selected OpenClaw tag has a linux/amd64 manifest and pin its digest after inspection.
 2. Allocate the free plan's resources to one Gateway app. Do not create a second server or consume trial credits.
-3. Mount the Docker App's persistent data folder at the OpenClaw state/config directory. Set `OPENCLAW_STATE_DIR` and `OPENCLAW_CONFIG_PATH` explicitly to paths under that mount. Keep the agent workspace there as well.
-4. Keep the Gateway's native token authentication enabled. Do not enable trusted-proxy authentication merely because Altare terminates TLS; TLS termination alone is not an identity-aware proxy.
+3. Mount the Docker App's persistent data folder at a directory such as `/state`. OpenClaw's documented container pattern uses `HOME=/state` and `OPENCLAW_STATE_DIR=/state`; persist each agent workspace separately (for example `/workspace`) and persist the auth-profile secrets directory too. Do not set `OPENCLAW_CONFIG_PATH` unless intentionally using a separately managed read-only config file: that variable is for an explicit config-file path, not the normal persistent config directory. The exact mapping must be tested against the image before account data is added.
+4. Keep the Gateway's native token authentication enabled. Do not enable trusted-proxy authentication merely because Altare terminates TLS; TLS termination alone is not an identity-aware proxy. OpenClaw's Docker docs recommend `gateway.bind=lan` for container ingress, which means the Gateway listener is reachable on the container network; rely on native authentication and the platform's one-port ingress, and prove that no alternate listener or bypass path is reachable.
 5. Bind the Gateway only as required behind the platform's HTTPS/WebSocket ingress. Validate that no alternate unauthenticated port is reachable.
 6. Use the HTTPS/WSS endpoint for the official Android companion. Keep the custom phone bridge separate until its remote transport is independently designed and reviewed.
-7. Before any real account or messaging channel is connected, test health/readiness, WSS pairing, restart recovery, persistent state, backup/restore, token rotation, and access controls using synthetic data.
+7. Before any real account or messaging channel is connected, test health/readiness, WSS pairing, restart recovery, persistent state, backup/restore, token rotation, and access controls using synthetic data. Use `/startupz` for deployment startup checks; `/readyz` is channel-aware and can fail when no channel is configured. `/healthz` alone is liveness, not proof of readiness.
 
 No Gateway token, model credential, WhatsApp session, customer message, or personal data may be entered during initial platform evaluation.
 
@@ -92,3 +92,22 @@ The host is not approved or operational until all of the following are proven:
 - No unexpected paid resource, bolt debit, public unauthenticated listener or data loss occurs.
 
 Until then, the existing decision remains: **no host has yet been deployed or verified**. This document records a promising candidate, not a deployment or production approval.
+
+
+## Additional implementation constraints verified against current docs
+
+- Altare Docker Apps are linux/amd64 only. Its image-check step displays digest, size, exposed ports and runtime user before app creation. The official OpenClaw prebuilt image must be checked for an amd64 manifest and pinned by digest; automatic tag updates must remain off.
+- Docker Apps expose one primary port by default. Altare's HTTPS domain type supports WebSockets. A second port requires paid-for bolts on Always Free and is not part of this design.
+- Altare's persistent data folder is retained across redeploys, while all other container files are replaced. Mount the persistent folder as a directory, not a single database file.
+- OpenClaw's documented container state pattern supports `HOME=/state` and `OPENCLAW_STATE_DIR=/state`, with the workspace on a separate persistent directory. The official Docker guide separately documents `OPENCLAW_CONFIG_DIR`, `OPENCLAW_WORKSPACE_DIR` and `OPENCLAW_AUTH_PROFILE_SECRET_DIR` for its Compose setup. Do not invent or substitute `OPENCLAW_CONFIG_PATH`: it is only for an explicitly managed config file.
+- OpenClaw recommends `gateway.bind=lan` in containers so ingress can reach the Gateway. Any non-loopback bind requires Gateway authentication. The container must not be treated as private just because its port is not shown in a public URL; prove the actual ingress and listener behavior.
+- Use `/startupz` for startup/traffic-admission checks. `/healthz` is liveness only. `/readyz` is deeper and channel-aware, so an unconfigured channel can make it fail even while the Gateway itself is running.
+- The official prebuilt image does not require the 6 GB source-build memory budget. Do not build OpenClaw from source on the free 4 GB pool.
+
+Current documentation checked:
+- Altare Docker Apps: https://docs.altare.gg/apps/docker
+- Altare app hosting: https://docs.altare.gg/apps
+- Altare connecting / HTTPS and WebSockets: https://docs.altare.gg/platform/connecting
+- OpenClaw Docker: https://docs.openclaw.ai/install/docker
+- OpenClaw Docker storage and networking: https://docs.openclaw.ai/install/docker/networking-and-storage
+- OpenClaw network exposure: https://docs.openclaw.ai/gateway/security/network-exposure
