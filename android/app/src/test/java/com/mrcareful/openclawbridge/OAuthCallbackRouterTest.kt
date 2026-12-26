@@ -6,6 +6,7 @@ import org.junit.Test
 
 class OAuthCallbackRouterTest {
     private val redirect = "openclawbridge://oauth/callback"
+    private val expiry = System.currentTimeMillis() + 60_000L
 
     @After fun cleanup() {
         OAuthCallbackRouter.clear()
@@ -13,7 +14,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun dispatchesOnlyToRegisteredExactRedirectAndConsumesOnce() {
         var received: String? = null
-        OAuthCallbackRouter.register(redirect, "opaque-state") { received = it }
+        OAuthCallbackRouter.register(redirect, "opaque-state", expiry) { received = it }
         val callback = "$redirect?code=temporary-code&state=opaque-state"
         assertTrue(OAuthCallbackRouter.dispatch(callback))
         assertEquals(callback, received)
@@ -22,7 +23,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun rejectsWrongEndpointAndDuplicateOrMissingSecurityParameters() {
         var called = false
-        OAuthCallbackRouter.register(redirect, "s") { called = true }
+        OAuthCallbackRouter.register(redirect, "s", expiry) { called = true }
         assertFalse(OAuthCallbackRouter.dispatch("openclawbridge://attacker/callback?code=x&state=s"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&state=s"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&code=y&state=s"))
@@ -50,4 +51,14 @@ class OAuthCallbackRouterTest {
             fail("Only the app-owned callback is accepted")
         } catch (_: IllegalArgumentException) {}
     }
+    @Test fun expiredCallbackIsRejectedAndDoesNotBlockANewFlow() {
+        var now = 1_000L
+        OAuthCallbackRouter.register(redirect, "old-state", 2_000L, { now }) {}
+        now = 2_001L
+        assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=old-state"))
+
+        OAuthCallbackRouter.register(redirect, "new-state", 3_000L, { now }) {}
+        assertTrue(OAuthCallbackRouter.dispatch("$redirect?code=x&state=new-state"))
+    }
+
 }
