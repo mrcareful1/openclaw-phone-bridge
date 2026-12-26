@@ -7,13 +7,14 @@ class OAuthProviderRegistryTest {
     private fun provider(
         id: String = "sample-provider",
         endpoint: String = "https://identity.example.test/authorize",
+        tokenEndpoint: String = "https://identity.example.test/token",
         requested: List<String> = listOf("profile.read"),
         allowed: Set<String> = setOf("profile.read")
     ) = object : OAuthProviderAdapter {
         override val providerId = id
         override val displayName = "Sample Provider"
         override val authorizationEndpoint = endpoint
-        override val tokenEndpoint = "https://identity.example.test/token"
+        override val tokenEndpoint = tokenEndpoint
         override val clientId = "public-client-id"
         override val requestedScopes = requested
         override val allowedScopes = allowed
@@ -75,6 +76,13 @@ class OAuthProviderRegistryTest {
                 fail("Must reject endpoint $endpoint")
             } catch (_: IllegalArgumentException) {}
         }
+    }
+
+    @Test fun rejectsNonHttpsTokenEndpoints() {
+        try {
+            OAuthProviderRegistry(listOf(provider(tokenEndpoint = "http://identity.example.test/token")))
+            fail("Insecure token endpoints must be rejected")
+        } catch (_: IllegalArgumentException) {}
     }
 
 }
