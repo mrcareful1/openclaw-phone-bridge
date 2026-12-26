@@ -208,7 +208,7 @@ class MainActivity : Activity() {
             else "This message is no longer queued and cannot be cancelled."
         }
 
-        content.addView(Button(this).apply {
+        val clearPairingButton = Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
@@ -221,7 +221,9 @@ class MainActivity : Activity() {
                     }
                     .show()
             }
-        })
+        }
+        actionButtons.add(clearPairingButton)
+        content.addView(clearPairingButton)
         setContentView(ScrollView(this).apply { addView(content) })
         handleOAuthCallback(intent)
     }
