@@ -4,6 +4,9 @@ plugins {
 }
 
 android {
+    useLibrary("android.test.runner")
+    useLibrary("android.test.base")
+
     namespace = "com.mrcareful.openclawbridge"
     compileSdk = 35
 
@@ -13,6 +16,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
 
     compileOptions {
