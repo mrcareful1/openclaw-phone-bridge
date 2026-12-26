@@ -70,11 +70,13 @@ The following public free tiers were checked against the requirements above. Non
 | Koyeb | Its free instance scales to zero after one hour, cannot use volumes or worker services, and account verification requires a card. | Reject. |
 | alwaysdata | Free signup needs no card, but its terms prohibit generic programs running 24/7 without user interaction. | Reject for a Gateway daemon. |
 | IBM Cloud | Free/Lite services exist, but new account verification requires a credit card. | Reject under the no-card rule. |
+| Simafri Free VPS | No card and always-on Linux are advertised, but it requires an owned, DNS-verified domain and permanent homepage attribution; it also prohibits proxies, VPNs, and traffic relays. Its 0.5 vCPU / 512 MB RAM / 5 GB disk limits are not yet validated for OpenClaw. The prohibited network patterns conflict with the documented secure remote-access options, so it is not approved without a clearly compliant connection design and provider terms review. | Do not apply or deploy yet. |
 
 These checks are provider-plan facts, not evidence that an account has been created or that a service is available in the owner's region. Recheck official terms before any future selection. No account, payment method, resource, or deployment was created during this review.
 
 ## Official references
 
+- [Simafri Free VPS offer and conditions](https://www.simafri.com/en/free-vps/)
 - [OpenClaw Android companion requirements](https://docs.openclaw.ai/platforms/android)
 - [OpenClaw Linux server and VPS guidance](https://docs.openclaw.ai/vps)
 - [OpenClaw Docker installation](https://docs.openclaw.ai/docker)
