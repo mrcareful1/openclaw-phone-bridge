@@ -234,6 +234,15 @@ The Android companion contains a provider-neutral OAuth 2.0 Authorization Code +
 
 The custom app callback scheme can be claimed by another Android app, so PKCE is mandatory and protects the authorization code from being exchanged by an interceptor that lacks the verifier. A future provider integration should use the provider's recommended native-app redirect mechanism when it offers a stronger app-identity binding.
 
+### Provider-specific native OAuth constraints
+
+The generic app-owned callback is not automatically compatible with every provider. Provider registration and redirect rules must be checked before implementing an adapter:
+
+- **Google on Android:** Google no longer supports custom URI schemes for Android OAuth clients, and the loopback redirect option is deprecated for mobile. A Google integration must use Google's recommended Android authorization SDK/flow and an Android OAuth client registered to this app's package name and signing-certificate SHA-1. Do not route Google authorization codes through the generic `openclawbridge://` callback. See [Google's native OAuth guidance](https://developers.google.com/identity/protocols/oauth2/native-app) and [mobile redirect migration guidance](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration).
+- **GitHub OAuth Apps:** GitHub supports PKCE, but its documented authorization-code token exchange still lists the OAuth app's client secret as required. A native Android app cannot protect a client secret, so never embed one in this APK. A server-side confidential exchange or a separately reviewed device-flow design would be required. See [GitHub's authorization flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) and [PKCE announcement](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/).
+
+No provider should be selected merely because its authorization page opens. The complete official Android flow, client type, redirect binding, public/confidential-client requirements, scopes, token refresh, revocation, and account-identity verification must all fit the security model first.
+
 ## Owner console and one-time device credential handoff
 
 Open `http://127.0.0.1:18790/owner` on the same device as the bridge. Enter the owner bearer token and load pending requests. The console shows device names and expiry, and provides explicit Approve and Reject controls. The token is held only in the page's memory; it is not written to browser storage.
