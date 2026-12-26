@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ConnectorRuntimeTest {
     private val connectorId = "sample-provider"
-    private val accountId = "sample-provider:account-hash"
+    private val accountId = "sample-provider:" + "a".repeat(32)
 
     private fun credential(
         scopes: List<String> = listOf("profile.read"),
