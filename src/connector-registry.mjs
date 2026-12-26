@@ -41,7 +41,7 @@ export function createConnectorRegistry() {
       const validated = validateConnectorManifest(manifest);
       if (records.has(validated.id)) throw new Error("Connector ID is already registered.");
       const record = {
-        manifest: copy(validated),
+        manifest: { ...copy(validated), lifecycle: "discovered" },
         lifecycle: "discovered",
         registeredAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
@@ -89,6 +89,7 @@ export function createConnectorRegistry() {
       }
       const previous = record.lifecycle;
       record.lifecycle = next;
+      record.manifest.lifecycle = next;
       record.updatedAt = new Date().toISOString();
       events.push({
         connectorId: id,
