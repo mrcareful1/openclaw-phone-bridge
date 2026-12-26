@@ -134,3 +134,19 @@ node scripts/apply-android-namespace-fix.mjs --apply
 The first command only reports what would be changed. Run the second only if the dry-run identifies the expected package and file. To roll back, restore the exact backup path printed by the patcher over the patched `gateway-lock-payload.js` while OpenClaw is stopped. Do not delete or alter any Gateway state or lock files as part of rollback.
 
 This patch utility is not yet verified against the actual installed package on the owner's phone. Linux CI validates the transformation against a synthetic source fixture; the target device must still confirm the exact installed bundle path and source shape before application.
+
+## Authenticated bridge request primitive
+
+`src/request-auth.mjs` provides the first transport-security primitive:
+
+- 32-byte cryptographically random per-device keys, encoded as base64url.
+- HMAC-SHA256 signatures over the HTTP method, exact request path, Unix-millisecond timestamp, nonce, and SHA-256 body digest.
+- Constant-time signature comparison.
+- A five-minute timestamp acceptance window.
+- Per-device nonce replay detection using a caller-owned cache.
+
+The verifier fails closed if the caller does not provide a per-device nonce cache. The integrating server must retain nonce entries for at least the full acceptance window and must make replay state durable across restarts (or rotate/revoke affected device keys on restart). It must also cap cache growth and reject requests when the cap is reached; it must not evict unexpired nonces to make room.
+
+This module is a cryptographic primitive, not a deployed transport. It does not implement device pairing, key storage, revocation, persistent replay storage, TLS, Gateway forwarding, Android UI, or owner approval. No Gateway endpoint is exposed by it. Those pieces must be implemented and tested before any bridge is called operational.
+
+Automated CI validates the request-signing primitive on Node 20, 22, and 24. This does not constitute a live phone-to-Gateway test.
