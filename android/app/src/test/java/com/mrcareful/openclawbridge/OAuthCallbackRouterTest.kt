@@ -36,7 +36,7 @@ class OAuthCallbackRouterTest {
     }
 
     @Test fun registrationCanBeCancelledAndOnlyOneFlowCanOwnCallback() {
-        val registration = OAuthCallbackRouter.register(redirect, "s") {}
+        val registration = OAuthCallbackRouter.register(redirect, "s", expiry) {}
         try {
             OAuthCallbackRouter.register(redirect, "s") {}
             fail("A second flow must not replace the first")
@@ -47,7 +47,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun rejectsUntrustedRedirectConfiguration() {
         try {
-            OAuthCallbackRouter.register("https://attacker.example/callback", "s") {}
+            OAuthCallbackRouter.register("https://attacker.example/callback", "s", expiry) {}
             fail("Only the app-owned callback is accepted")
         } catch (_: IllegalArgumentException) {}
     }
