@@ -57,4 +57,23 @@ class OAuthProviderRegistryTest {
             fail("Unapproved scopes must be rejected")
         } catch (_: IllegalArgumentException) {}
     }
+    @Test fun snapshotsProviderConfigurationInsteadOfKeepingMutableScopeLists() {
+        val mutableScopes = mutableListOf("profile.read")
+        val registry = OAuthProviderRegistry(listOf(provider(requested = mutableScopes)))
+        mutableScopes[0] = "mail.write"
+        assertEquals(listOf("profile.read"), registry.get("sample-provider")!!.requestedScopes)
+    }
+
+    @Test fun rejectsProviderEndpointWithEmbeddedCredentialsOrFragment() {
+        listOf(
+            "https://user:pass@identity.example.test/authorize",
+            "https://identity.example.test/authorize#fragment"
+        ).forEach { endpoint ->
+            try {
+                OAuthProviderRegistry(listOf(provider(endpoint = endpoint)))
+                fail("Must reject endpoint $endpoint")
+            } catch (_: IllegalArgumentException) {}
+        }
+    }
+
 }
