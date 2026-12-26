@@ -96,7 +96,7 @@ export function createOAuthPkceFlow({ clock = () => Date.now(), ttlMs = DEFAULT_
       requireText(state, "state", 256);
       if (typeof exchangeCode !== "function") throw new TypeError("A trusted host token-exchange function is required.");
       const transaction = pending.get(state);
-      if (!transaction || !equalSecret(state, state)) throw new Error("OAuth state is unknown or already consumed.");
+      if (!transaction) throw new Error("OAuth state is unknown or already consumed.");
       // Consume before parsing/exchange: callback retries must start a fresh authorisation.
       pending.delete(state);
       const now = clock();
