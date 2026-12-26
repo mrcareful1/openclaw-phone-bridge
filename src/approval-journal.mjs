@@ -1,0 +1,191 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, open, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+const MAX_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const locks = new Map();
+
+function assertText(value, label, max = 256) {
+  if (typeof value !== "string" || !value.trim() || value.length > max) {
+    throw new TypeError(`${label} must be a non-empty string of at most ${max} characters.`);
+  }
+}
+
+function canonical(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Approval input must contain finite numbers.");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    return `{${Object.keys(value).sort().map(key =>
+      `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  }
+  throw new TypeError("Approval input must be JSON-compatible data.");
+}
+
+function digest(value) {
+  return createHash("sha256").update(canonical(value)).digest("hex");
+}
+
+function hashEvent(event) {
+  return createHash("sha256").update(canonical(event)).digest("hex");
+}
+
+function withLock(path, task) {
+  const previous = locks.get(path) ?? Promise.resolve();
+  const current = previous.then(task, task);
+  locks.set(path, current.catch(() => {}));
+  return current;
+}
+
+async function readVerified(path) {
+  let content;
+  try {
+    content = await readFile(path, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  if (!content) return [];
+  if (!content.endsWith("\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
+  const lines = content.trimEnd().split("\n");
+  const events = [];
+  let previousHash = "0".repeat(64);
+  for (let index = 0; index < lines.length; index += 1) {
+    let record;
+    try { record = JSON.parse(lines[index]); } catch {
+      throw new Error(`Approval journal contains invalid JSON at record ${index + 1}.`);
+    }
+    const { event, previousHash: claimedPrevious, hash, sequence } = record;
+    if (!event || sequence !== index + 1 || claimedPrevious !== previousHash ||
+        typeof hash !== "string" || hashEvent({ sequence, previousHash: claimedPrevious, event }) !== hash) {
+      throw new Error(`Approval journal integrity check failed at record ${index + 1}.`);
+    }
+    events.push(event);
+    previousHash = hash;
+  }
+  return events;
+}
+
+async function appendVerified(path, events, event) {
+  const previousHash = events.length
+    ? hashEvent({ sequence: events.length, previousHash: events.at(-1).__journalHash, event: events.at(-1) })
+    : "0".repeat(64);
+  // Re-read the final record's verified hash so the chain is anchored to stored bytes.
+  let lastHash = "0".repeat(64);
+  if (events.length) {
+    const content = await readFile(path, "utf8");
+    lastHash = JSON.parse(content.trimEnd().split("\n").at(-1)).hash;
+  }
+  const sequence = events.length + 1;
+  const record = { sequence, previousHash: lastHash, event, hash: hashEvent({ sequence, previousHash: lastHash, event }) };
+  const handle = await open(path, "a", 0o600);
+  try {
+    await handle.writeFile(`${JSON.stringify(record)}\n`, "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  return event;
+}
+
+/**
+ * Local append-only, hash-chained approval journal.
+ * Stores only a digest of action arguments, never the arguments or credentials.
+ * A journal file is tamper-evident, not tamper-proof: protect it with OS permissions
+ * and back up its final hash independently for stronger tamper detection.
+ */
+export function createApprovalJournal({ filePath, clock = Date.now } = {}) {
+  assertText(filePath, "filePath", 4096);
+  if (typeof clock !== "function") throw new TypeError("clock must be a function.");
+  const path = resolve(filePath);
+
+  async function load() {
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    return readVerified(path);
+  }
+
+  async function append(event) {
+    return withLock(path, async () => {
+      const events = await load();
+      return appendVerified(path, events, event);
+    });
+  }
+
+  return Object.freeze({
+    async issue({
+      ownerId, accountId, connectorId, connectorVersion, actionId, input,
+      ttlMs = DEFAULT_TTL_MS, approvalId = randomUUID()
+    }) {
+      for (const [value, label] of [
+        [ownerId, "ownerId"], [accountId, "accountId"], [connectorId, "connectorId"],
+        [connectorVersion, "connectorVersion"], [actionId, "actionId"], [approvalId, "approvalId"]
+      ]) assertText(value, label);
+      if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_TTL_MS) {
+        throw new RangeError("Approval lifetime must be between 1 ms and 10 minutes.");
+      }
+      const inputHash = digest(input);
+      const issuedAt = clock();
+      if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) throw new TypeError("clock must return a valid timestamp.");
+      const event = {
+        type: "issued", approvalId, ownerId, accountId, connectorId, connectorVersion,
+        actionId, inputHash, issuedAt, expiresAt: issuedAt + ttlMs
+      };
+      await append(event);
+      return Object.freeze({
+        approvalId, ownerId, accountId, connectorId, connectorVersion, actionId,
+        inputHash, issuedAt, expiresAt: event.expiresAt
+      });
+    },
+
+    async consume({ approvalId, ownerId, accountId, connectorId, connectorVersion, actionId, input }) {
+      assertText(approvalId, "approvalId");
+      assertText(ownerId, "ownerId");
+      const inputHash = digest(input);
+      return withLock(path, async () => {
+        const events = await load();
+        const issued = events.find(event => event.type === "issued" && event.approvalId === approvalId);
+        if (!issued) throw new Error("Approval does not exist.");
+        if (events.some(event => event.approvalId === approvalId && event.type !== "issued")) {
+          throw new Error("Approval has already been consumed or revoked.");
+        }
+        if (clock() > issued.expiresAt) throw new Error("Approval has expired.");
+        const expected = { ownerId, accountId, connectorId, connectorVersion, actionId, inputHash };
+        for (const key of Object.keys(expected)) {
+          if (issued[key] !== expected[key]) throw new Error("Approval does not match this exact action context.");
+        }
+        await appendVerified(path, events, {
+          type: "consumed", approvalId, consumedAt: clock(), ownerId, inputHash
+        });
+        return Object.freeze({ approved: true, approvalId, consumed: true });
+      });
+    },
+
+    async revoke({ approvalId, ownerId }) {
+      assertText(approvalId, "approvalId");
+      assertText(ownerId, "ownerId");
+      return withLock(path, async () => {
+        const events = await load();
+        const issued = events.find(event => event.type === "issued" && event.approvalId === approvalId);
+        if (!issued || issued.ownerId !== ownerId) throw new Error("Approval does not exist for this owner.");
+        if (events.some(event => event.approvalId === approvalId && event.type !== "issued")) {
+          throw new Error("Approval has already been consumed or revoked.");
+        }
+        await appendVerified(path, events, { type: "revoked", approvalId, revokedAt: clock(), ownerId });
+        return Object.freeze({ revoked: true, approvalId });
+      });
+    },
+
+    async verify() {
+      return withLock(path, async () => {
+        const events = await load();
+        return Object.freeze({ valid: true, records: events.length });
+      });
+    }
+  });
+}
