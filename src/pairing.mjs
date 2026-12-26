@@ -101,7 +101,8 @@ export function createPairingManager({
           codeHash: item.codeHash,
           credential: key,
           device,
-          expiresAt: item.expiresAt
+          expiresAt: item.expiresAt,
+          attempts: 0
         });
         return { ok: true, device };
       } catch (error) {
@@ -113,8 +114,14 @@ export function createPairingManager({
     claimCredential({ requestId, pairingCode }) {
       expire();
       const item = approved.get(requestId);
-      if (!item || typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
+      if (!item) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
+      if (typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
           hashCode(pairingCode) !== item.codeHash) {
+        item.attempts += 1;
+        if (item.attempts >= MAX_ATTEMPTS) {
+          item.credential = "";
+          approved.delete(requestId);
+        }
         return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       }
       approved.delete(requestId);
