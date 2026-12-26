@@ -114,3 +114,25 @@ No production deployment, real account login, channel connection, paid resource,
 - Altare Docker Apps: https://docs.altare.gg/apps/docker
 - Altare free package: https://altare.gg/en/help/getting-started/free-package
 - Altare plans (resource discrepancy): https://docs.altare.gg/platform/plans
+
+
+## 9. Updated Altare billing and OpenClaw secret-storage checks (2026-12-26)
+
+The current Altare pricing/help pages confirm the first Always Free team has 4 GiB RAM, 125% shared CPU, 15 GiB disk, and one app/server slot, with no trial expiry or payment details required. The free allowance is a shared team pool, not a per-app entitlement. The public pages differ on port-allocation counts; this deployment must use only the single required Gateway port and must not request an extra allocation.
+
+- [ ] Confirm the console shows the free team and the expected resource pool before app creation.
+- [ ] Do not buy bolts, add resource packs, add port allocations, enable paid memberships, or enable automatic daily snapshots.
+- [ ] Do not enable U3/KV usage beyond the included allowance or connect them to the Gateway; usage beyond plan limits can be billed.
+- [ ] Do not assume Altare Always Free includes model inference. Its hosting plan includes no AI Token Plan; separate AI Token Plans are paid. No model service or API credit is included in this host decision.
+- [ ] Do not add a payment method or enable usage billing to resolve a quota or capacity warning.
+
+OpenClaw's current Docker storage documentation states that the config directory contains configuration, .env secrets, databases, sign-ins and plugins; OAuth tokens are stored there as plaintext. Treat the complete config directory, workspace, auth-profile secret directory and every backup as credential material. Do not assume the provider's persistent volume is encrypted at rest. Use a separate encrypted off-provider backup and restrictive access to the host.
+
+Current official references:
+- Altare Always Free package and no-expiry/no-payment-details statement: https://altare.gg/en/help/getting-started/free-package
+- Altare resource limits and free port/store constraints: https://altare.gg/en/help/billing/free-package-limits
+- Altare pricing and paid AI Token Plan distinction: https://altare.gg/en/pricing
+- OpenClaw Docker storage variables and plaintext OAuth-token warning: https://docs.openclaw.ai/install/docker/networking-and-storage
+- OpenClaw secret storage and host trust: https://docs.openclaw.ai/gateway/security/secrets-and-storage
+
+This addendum updates published documentation only. It does not verify an Altare account, authorize billing, or constitute a deployment.
