@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
@@ -85,15 +86,30 @@ function withLock(path, task) {
   return current;
 }
 
-async function readVerified(path) {
-  let content;
+async function readJournalContent(path) {
+  let handle;
   try {
-    content = await readFile(path, "utf8");
+    handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   } catch (error) {
-    if (error.code === "ENOENT") return [];
+    if (error.code === "ENOENT") return null;
+    if (error.code === "ELOOP") throw new Error("Approval journal must not be a symbolic link.");
     throw error;
   }
-  if (!content) return [];
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new Error("Approval journal must be a regular file.");
+    if ((stat.mode & 0o077) !== 0) {
+      throw new Error("Approval journal permissions are too broad; owner-only access (0600) is required.");
+    }
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readVerified(path) {
+  const content = await readJournalContent(path);
+  if (content === null || !content) return [];
   if (!content.endsWith("\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
   const lines = content.trimEnd().split("\n");
   const events = [];
@@ -117,13 +133,26 @@ async function readVerified(path) {
 async function appendVerified(path, events, event) {
   let lastHash = "0".repeat(64);
   if (events.length) {
-    const content = await readFile(path, "utf8");
+    const content = await readJournalContent(path);
+    if (content === null) throw new Error("Approval journal disappeared during append.");
     lastHash = JSON.parse(content.trimEnd().split("\n").at(-1)).hash;
   }
   const sequence = events.length + 1;
   const record = { sequence, previousHash: lastHash, event, hash: hashEvent({ sequence, previousHash: lastHash, event }) };
-  const handle = await open(path, "a", 0o600);
+  const flags = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0);
+  let handle;
   try {
+    handle = await open(path, flags, 0o600);
+  } catch (error) {
+    if (error.code === "ELOOP") throw new Error("Approval journal must not be a symbolic link.");
+    throw error;
+  }
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new Error("Approval journal must be a regular file.");
+    if ((stat.mode & 0o077) !== 0) {
+      throw new Error("Approval journal permissions are too broad; owner-only access (0600) is required.");
+    }
     await handle.writeFile(`${JSON.stringify(record)}\n`, "utf8");
     await handle.sync();
   } finally {
