@@ -17,6 +17,8 @@ class MainActivity : Activity() {
     private lateinit var requestIdInput: EditText
     private lateinit var codeInput: EditText
     private lateinit var messageInput: EditText
+    private lateinit var ownerTokenInput: EditText
+    private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
     private lateinit var worker: ExecutorService
 
@@ -96,7 +98,38 @@ class MainActivity : Activity() {
             "Pairing credential saved in Android Keystore."
         }
 
-        content.addView(heading("3. Connect to OpenClaw"))
+        content.addView(heading("3. Owner approval console"))
+        ownerTokenInput = field("Owner token (kept only in this screen's memory)")
+        content.addView(ownerTokenInput)
+        pendingRequests = TextView(this).apply {
+            text = "Pending pairing requests will appear here."
+            textSize = 13f
+            setPadding(0, 8, 0, 8)
+        }
+        content.addView(pendingRequests)
+        action("Load pending pairing requests", capture = {
+            ownerTokenInput.text.toString()
+        }) { token ->
+            api.listPending(token).also { value ->
+                runOnUiThread { pendingRequests.text = value }
+            }
+        }
+        action("Approve request", capture = {
+            ownerTokenInput.text.toString() + "\n" + requestIdInput.text.toString().trim()
+        }) { values ->
+            val parts = values.split("\n", limit = 2)
+            require(parts.size == 2) { "Enter the owner token and request ID." }
+            api.approvePairing(parts[1], parts[0])
+        }
+        action("Reject request", capture = {
+            ownerTokenInput.text.toString() + "\n" + requestIdInput.text.toString().trim()
+        }) { values ->
+            val parts = values.split("\n", limit = 2)
+            require(parts.size == 2) { "Enter the owner token and request ID." }
+            api.rejectPairing(parts[1], parts[0])
+        }
+
+        content.addView(heading("4. Connect to OpenClaw"))
         action("Check bridge and Gateway status") {
             "Bridge authenticated. Gateway: ${api.status()}"
         }
