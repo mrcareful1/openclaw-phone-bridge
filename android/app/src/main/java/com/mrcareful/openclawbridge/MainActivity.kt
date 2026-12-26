@@ -172,7 +172,12 @@ class MainActivity : Activity() {
             runOnUiThread { queueIdInput.setText(receipt.id) }
             "Queue status: ${item.optString("status")}.\nMessage is stored securely for delivery when Gateway is ready.\nQueue ID: ${receipt.id}"
         }
-        action("Refresh queue status", capture = { queueIdInput.text.toString().trim() }) { id ->
+        action("Refresh queue status", capture = {
+            queueIdInput.text.toString().trim() + "\n" + messageInput.text.toString()
+        }) { captured ->
+            val parts = captured.split("\n", limit = 2)
+            val id = parts.first()
+            val fallbackMessage = parts.getOrElse(1) { "" }
             if (pendingQueueKey != null) {
                 val items = api.listQueued()
                 var match: org.json.JSONObject? = null
@@ -187,7 +192,7 @@ class MainActivity : Activity() {
                     val foundId = match.optString("id")
                     runOnUiThread { queueIdInput.setText(foundId) }
                     val item = api.getQueued(foundId)
-                    reconcilePendingQueue(item, messageInput.text.toString())
+                    reconcilePendingQueue(item, fallbackMessage)
                     val queueState = item.optString("status")
                     val answer = item.optJSONObject("response")
                         ?.optJSONArray("choices")?.optJSONObject(0)
