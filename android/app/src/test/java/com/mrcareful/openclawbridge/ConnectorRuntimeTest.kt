@@ -73,7 +73,7 @@ class ConnectorRuntimeTest {
                 events.map { it.status }
             )
             assertTrue(events.all {
-                it.connectorId == connectorId && it.accountId == accountId &&
+                it.connectorId == connectorId && it.accountRef.length == 64 && it.accountRef != accountId &&
                     it.operationId == "profile.read"
             })
         } finally {
