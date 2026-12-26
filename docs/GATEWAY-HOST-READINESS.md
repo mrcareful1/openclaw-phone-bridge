@@ -56,6 +56,20 @@ The connected Railway workspace contains an empty project named `openclaw-recove
 
 The connected Vercel Hobby team currently links the separate `mrcareful1/mr-careful` project. That project is not this OpenClaw bridge and must not be repurposed or mixed into this deployment.
 
+## Hosting candidate checks (2026-12-26)
+
+The following public free tiers were checked against the requirements above. None currently qualifies for this deployment without relaxing the owner's free-first and no-payment-method rules:
+
+| Provider | Verified constraint | Decision |
+| --- | --- | --- |
+| Railway | The connected workspace is a trial with USD 5 credit, not a permanent free allocation. | Do not deploy. |
+| Fly.io | Its current pricing says the recurring USD 5 monthly Free allowance requires a card on file. The no-card welcome credit is only USD 1. | Reject for this project. |
+| Oracle Cloud Always Free | Always Free compute exists, but Oracle requires a credit/debit card for account verification. | Reject under the no-card rule. |
+| Google Cloud | Free Tier requires a billing account; the listed always-free Compute Engine e2-micro is limited to selected US regions. | Reject under the no-billing-account rule. |
+| Render | Free web services spin down after 15 minutes without inbound traffic and have ephemeral filesystems; persistent disks require paid services. | Not suitable for an always-on Gateway. |
+
+These checks are provider-plan facts, not evidence that an account has been created or that a service is available in the owner's region. Recheck official terms before any future selection. No account, payment method, resource, or deployment was created during this review.
+
 ## Official references
 
 - [OpenClaw Android companion requirements](https://docs.openclaw.ai/platforms/android)
