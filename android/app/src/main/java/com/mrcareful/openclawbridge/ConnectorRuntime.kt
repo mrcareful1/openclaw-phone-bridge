@@ -5,10 +5,12 @@ import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import java.util.ArrayBlockingQueue
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -74,7 +76,7 @@ class ConnectorRuntime(
     adapters: Collection<ConnectorAdapter>,
     private val credentialLookup: (String, String) -> JSONObject?,
     private val auditSink: ConnectorAuditSink,
-    private val executor: ExecutorService = Executors.newFixedThreadPool(MAX_CONCURRENT_OPERATIONS),
+    private val executor: ExecutorService = createDefaultExecutor(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val monotonicNanos: () -> Long = { System.nanoTime() }
 ) : AutoCloseable {
@@ -358,6 +360,7 @@ class ConnectorRuntime(
 
     companion object {
         private const val MAX_CONCURRENT_OPERATIONS = 4
+        private const val MAX_QUEUED_OPERATIONS = 16
         private const val MAX_CONNECTORS = 64
         private const val MAX_OPERATIONS = 64
         private const val MAX_SCOPES = 100
@@ -367,6 +370,21 @@ class ConnectorRuntime(
         private const val MAX_PARAMETER_BYTES = 16 * 1024
         private const val MAX_TOKEN_LENGTH = 16_384
         private const val RATE_WINDOW_NANOS = 60_000_000_000L
+        private fun createDefaultExecutor(): ExecutorService {
+            val factory = ThreadFactory { runnable ->
+                Thread(runnable, "connector-runtime").apply { isDaemon = true }
+            }
+            return ThreadPoolExecutor(
+                MAX_CONCURRENT_OPERATIONS,
+                MAX_CONCURRENT_OPERATIONS,
+                0L,
+                TimeUnit.MILLISECONDS,
+                ArrayBlockingQueue(MAX_QUEUED_OPERATIONS),
+                factory,
+                ThreadPoolExecutor.AbortPolicy()
+            )
+        }
+
         private val FORBIDDEN_OUTPUT_KEYS = setOf(
             "access_token", "refresh_token", "id_token", "token",
             "client_secret", "client_assertion", "password", "authorization",
