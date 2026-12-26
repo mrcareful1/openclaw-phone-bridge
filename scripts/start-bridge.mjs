@@ -4,6 +4,8 @@ import { createDeviceStore } from "../src/device-store.mjs";
 import { createReplayStore } from "../src/replay-store.mjs";
 import { createPairingManager } from "../src/pairing.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
+import { createOfflineOutbox } from "../src/offline-outbox.mjs";
+import { createOfflineOutboxWorker } from "../src/offline-outbox-worker.mjs";
 
 const required = ["BRIDGE_DEVICE_STORE_KEY", "BRIDGE_REPLAY_STORE_KEY", "BRIDGE_OWNER_TOKEN"];
 const missing = required.filter(name => !process.env[name]);
@@ -21,6 +23,19 @@ if (missing.length) {
     filePath: path.join(stateDir, "replays.enc"),
     masterKey: process.env.BRIDGE_REPLAY_STORE_KEY
   });
+  const offlineOutbox = createOfflineOutbox({
+    filePath: path.join(stateDir, "offline-outbox.enc"),
+    masterKey: process.env.BRIDGE_DEVICE_STORE_KEY
+  });
+
+  const gatewayUrl = process.env.OPENCLAW_GATEWAY_TOKEN
+    ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
+    : undefined;
+  const outboxWorker = gatewayUrl ? createOfflineOutboxWorker({
+    outbox: offlineOutbox,
+    gatewayUrl,
+    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
+  }) : null;
 
   // The only caller of approvePairing is the server's owner-token-protected
   // approval route. The pairing manager itself never trusts the device code.
@@ -33,23 +48,33 @@ if (missing.length) {
     replayStore,
     pairingManager,
     ownerToken: process.env.BRIDGE_OWNER_TOKEN,
-    gatewayUrl: process.env.OPENCLAW_GATEWAY_TOKEN
-      ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
-      : undefined,
-    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
+    gatewayUrl,
+    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN,
+    offlineOutbox
   });
 
   try {
     const address = await bridge.listen(port);
+    outboxWorker?.start();
     process.stdout.write(`Bridge listening on http://${address.host}:${address.port}\n`);
-    process.stdout.write(process.env.OPENCLAW_GATEWAY_TOKEN ? "Loopback only. Local Gateway forwarding is configured.\n" : "Loopback only. Gateway forwarding is not configured.\n");
+    process.stdout.write(process.env.OPENCLAW_GATEWAY_TOKEN
+      ? "Loopback only. Local Gateway forwarding and encrypted offline queue dispatch are configured.\n"
+      : "Loopback only. Offline messages can be queued; Gateway dispatch is not configured.\n");
+    let shuttingDown = false;
     const shutdown = async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      await outboxWorker?.close();
       await bridge.close();
+      await offlineOutbox.close();
       process.exit(0);
     };
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
   } catch (error) {
+    await outboxWorker?.close().catch(() => {});
+    await bridge.close().catch(() => {});
+    await offlineOutbox.close().catch(() => {});
     process.stderr.write(`Bridge startup failed: ${error.message}\n`);
     process.exitCode = 1;
   }
