@@ -1,0 +1,70 @@
+package com.mrcareful.openclawbridge
+
+import java.util.concurrent.Executor
+
+/**
+ * Provider-neutral Android OAuth session coordinator.
+ *
+ * The caller supplies an HTTPS browser launcher and a worker executor. Provider
+ * token exchange and official identity verification remain explicit adapters.
+ * Only verified grants reach ConnectorOAuthVault; UI callbacks receive metadata,
+ * never token material.
+ */
+class OAuthAuthorizationSession(
+    private val transactions: OAuthPkceTransactions,
+    private val credentialVault: ConnectorOAuthVault,
+    private val launchAuthorizationUrl: (String) -> Unit,
+    private val worker: Executor
+) {
+    fun begin(
+        connectorId: String,
+        authorizationEndpoint: String,
+        redirectUri: String,
+        clientId: String,
+        requestedScopes: List<String>,
+        allowedScopes: List<String>,
+        exchangeCode: (OAuthPkceTransactions.TokenExchangeRequest) -> OAuthPkceTransactions.TokenResponse,
+        verifyIdentity: (OAuthPkceTransactions.TokenResponse) -> String,
+        onComplete: (ConnectorCredentialVault.Metadata) -> Unit,
+        onFailure: (Throwable) -> Unit
+    ): OAuthPkceTransactions.AuthorizationRequest {
+        require(redirectUri == APP_REDIRECT_URI) {
+            "Android OAuth sessions must use the app-owned redirect URI"
+        }
+        val request = transactions.begin(
+            authorizationEndpoint, redirectUri, clientId, requestedScopes, allowedScopes
+        )
+        val registration = try {
+            OAuthCallbackRouter.register(redirectUri) { callbackUrl ->
+                try {
+                    worker.execute {
+                        runCatching {
+                            credentialVault.completeAndStore(
+                                connectorId, callbackUrl, request.state, exchangeCode, verifyIdentity
+                            )
+                        }.onSuccess(onComplete).onFailure(onFailure)
+                    }
+                } catch (failure: Throwable) {
+                    transactions.cancel(request.state)
+                    onFailure(failure)
+                }
+            }
+        } catch (failure: Throwable) {
+            transactions.cancel(request.state)
+            throw failure
+        }
+
+        try {
+            launchAuthorizationUrl(request.authorizationUrl)
+        } catch (failure: Throwable) {
+            registration.close()
+            transactions.cancel(request.state)
+            throw failure
+        }
+        return request
+    }
+
+    companion object {
+        const val APP_REDIRECT_URI = "openclawbridge://oauth/callback"
+    }
+}
