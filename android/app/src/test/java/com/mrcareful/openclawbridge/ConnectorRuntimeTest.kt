@@ -281,4 +281,27 @@ class ConnectorRuntimeTest {
         }
     }
 
+    @Test fun rejectsCredentialWhoseStoredAccountBindingDoesNotMatchVaultKey() {
+        var called = false
+        val mismatched = credential().put("provider_account_ref", "sample-provider:" + "b".repeat(32))
+        val runtime = ConnectorRuntime(
+            listOf(FakeAdapter(listOf(operation())) { _, _, _, _ ->
+                called = true
+                JSONObject()
+            }),
+            { _, _ -> mismatched },
+            ConnectorAuditSink { },
+            clock = { 1_000_000L }
+        )
+        try {
+            try {
+                runtime.execute(connectorId, accountId, "profile.read")
+                fail("Mismatched account binding must be rejected")
+            } catch (_: SecurityException) {}
+            assertFalse(called)
+        } finally {
+            runtime.close()
+        }
+    }
+
 }
