@@ -77,6 +77,9 @@ export function createBridgeServer({
   async function handler(request, response) {
     try {
       const url = new URL(request.url, "http://127.0.0.1");
+      if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
+        return json(response, 400, { error: "invalid_host_header" });
+      }
       if (url.search || url.hash) return json(response, 400, { error: "query_or_fragment_not_allowed" });
       const rawBody = await readBody(request, maxBodyBytes);
 
@@ -90,9 +93,6 @@ export function createBridgeServer({
         return json(response, 201, requestInfo);
       }
 
-      if (request.headers.host !== "127.0.0.1" && request.headers.host !== "127.0.0.1:0") {
-        return json(response, 400, { error: "invalid_host_header" });
-      }
 
       if (request.method === "GET" && url.pathname === "/v1/pairing/pending") {
         if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
