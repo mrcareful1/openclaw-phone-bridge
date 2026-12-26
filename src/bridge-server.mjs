@@ -54,6 +54,8 @@ export function createBridgeServer({
   replayStore,
   pairingManager,
   ownerToken,
+  gatewayUrl,
+  gatewayToken,
   maxBodyBytes = MAX_BODY_BYTES
 }) {
   if (!deviceStore || typeof deviceStore.getDevice !== "function" ||
@@ -72,6 +74,66 @@ export function createBridgeServer({
   }
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > MAX_BODY_BYTES) {
     throw new TypeError("maxBodyBytes must be between 1 and 65536.");
+  }
+  let gatewayEndpoint = null;
+  if (gatewayUrl !== undefined || gatewayToken !== undefined) {
+    let parsed;
+    try { parsed = new URL(gatewayUrl); } catch {
+      throw new TypeError("Gateway URL must be a valid loopback HTTP URL.");
+    }
+    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1" ||
+        parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash ||
+        typeof gatewayToken !== "string" || gatewayToken.length < 24) {
+      throw new TypeError("Gateway must use a loopback HTTP URL and a valid private token.");
+    }
+    gatewayEndpoint = parsed;
+  }
+
+  async function forwardChat(body, response) {
+    if (!gatewayEndpoint) return json(response, 503, { error: "gateway_not_configured" });
+    const payload = parseJson(body);
+    if (!Array.isArray(payload.messages) || payload.messages.length < 1 ||
+        (payload.model !== undefined && payload.model !== "openclaw/default") ||
+        payload.stream === true) {
+      return json(response, 400, { error: "invalid_chat_request" });
+    }
+    payload.model = "openclaw/default";
+    let upstream;
+    try {
+      upstream = await fetch(new URL("/v1/chat/completions", gatewayEndpoint), {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          authorization: `Bearer ${gatewayToken}`,
+          "content-type": "application/json",
+          accept: "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+    } catch {
+      return json(response, 502, { error: "gateway_unavailable" });
+    }
+    const chunks = [];
+    let total = 0;
+    if (upstream.body) {
+      for await (const chunk of upstream.body) {
+        total += chunk.length;
+        if (total > 1024 * 1024) {
+          upstream.body.cancel().catch(() => {});
+          return json(response, 502, { error: "gateway_response_too_large" });
+        }
+        chunks.push(chunk);
+      }
+    }
+    const output = Buffer.concat(chunks);
+    response.writeHead(upstream.status, {
+      "content-type": upstream.headers.get("content-type") || "application/json",
+      "content-length": output.length,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff"
+    });
+    response.end(output);
   }
 
   async function handler(request, response) {
@@ -142,7 +204,10 @@ export function createBridgeServer({
         }, { replayStore, deviceId: device.id });
         if (!verified.ok) return json(response, 401, { error: verified.reason });
         if (request.method === "GET" && url.pathname === "/v1/status") {
-          return json(response, 200, { ok: true, gateway: "not_connected" });
+          return json(response, 200, { ok: true, gateway: gatewayEndpoint ? "configured" : "not_connected" });
+        }
+        if (request.method === "POST" && url.pathname === "/v1/chat/completions") {
+          return forwardChat(rawBody, response);
         }
       }
 
