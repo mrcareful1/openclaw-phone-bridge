@@ -60,7 +60,7 @@ export function createBridgeDeviceClient({
     return data;
   }
 
-  const authenticatedRequest = async ({ method, path, body = "" }) => { method, path, body = "" }) {
+  const authenticatedRequest = async ({ method, path, body = "" }) => {
       if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
           typeof path !== "string" || !path.startsWith("/v1/") ||
           /[\r\n?#]/u.test(path) || typeof body !== "string") {
