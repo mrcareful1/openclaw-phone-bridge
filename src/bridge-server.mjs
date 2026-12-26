@@ -272,7 +272,7 @@ export function createBridgeServer({
         if (!body || typeof body !== "object" || Array.isArray(body)) {
           return json(response, 400, { error: "invalid_outbox_purge_request" });
         }
-        const retentionCutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+        const retentionCutoff = Date.now();
         const beforeMs = body.beforeMs ?? retentionCutoff;
         if (!Number.isSafeInteger(beforeMs) || beforeMs > retentionCutoff) {
           return json(response, 400, { error: "invalid_outbox_purge_cutoff" });
