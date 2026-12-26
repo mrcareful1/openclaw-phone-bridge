@@ -56,6 +56,8 @@ jobs:
           path: |
             android/app/build/reports/androidTests/connected/**
             android/app/build/outputs/androidTest-results/connected/**
+            android/app/build/reports/tests/testDebugUnitTest/**
+            android/app/build/test-results/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 7
       - name: Publish debug APK artifact
