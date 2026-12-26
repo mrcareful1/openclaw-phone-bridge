@@ -67,6 +67,9 @@ The following public free tiers were checked against the requirements above. Non
 | Oracle Cloud Always Free | Always Free compute exists, but Oracle requires a credit/debit card for account verification. | Reject under the no-card rule. |
 | Google Cloud | Free Tier requires a billing account; the listed always-free Compute Engine e2-micro is limited to selected US regions. | Reject under the no-billing-account rule. |
 | Render | Free web services spin down after 15 minutes without inbound traffic and have ephemeral filesystems; persistent disks require paid services. | Not suitable for an always-on Gateway. |
+| Koyeb | Its free instance scales to zero after one hour, cannot use volumes or worker services, and account verification requires a card. | Reject. |
+| alwaysdata | Free signup needs no card, but its terms prohibit generic programs running 24/7 without user interaction. | Reject for a Gateway daemon. |
+| IBM Cloud | Free/Lite services exist, but new account verification requires a credit card. | Reject under the no-card rule. |
 
 These checks are provider-plan facts, not evidence that an account has been created or that a service is available in the owner's region. Recheck official terms before any future selection. No account, payment method, resource, or deployment was created during this review.
 
