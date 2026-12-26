@@ -46,8 +46,8 @@ export function createOfflineOutboxWorker({
   fetchImpl = globalThis.fetch,
   intervalMs = 5_000
 }) {
-  if (!outbox || typeof outbox.claimNext !== "function" ||
-      typeof outbox.markDelivered !== "function" ||
+  if (!outbox || typeof outbox.list !== "function" ||
+      typeof outbox.claimNext !== "function" || typeof outbox.markDelivered !== "function" ||
       typeof outbox.markUnknown !== "function" ||
       typeof outbox.markFailed !== "function") {
     throw new TypeError("A durable offline outbox is required.");
@@ -71,6 +71,9 @@ export function createOfflineOutboxWorker({
     active = (async () => {
       let claimed = null;
       try {
+        const pending = await outbox.list();
+        if (!pending.some(item => item.status === "queued")) return { status: "idle" };
+
         let ready;
         try {
           ready = await fetchImpl(new URL("/readyz", endpoint), {
