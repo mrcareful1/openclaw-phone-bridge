@@ -243,6 +243,7 @@ A provider adapter does not receive unrestricted account credentials or an arbit
 - A restricted credential view containing only the access token, token type, and granted scopes. Refresh tokens and other stored fields are never passed to connector code.
 - Bounded input and output sizes, a fixed worker pool with a bounded queue, per-account/per-operation rate limits, and per-operation timeouts with cancellation.
 - Recursive rejection of credential-shaped fields in connector results, plus audit events for starts, successes, failures, timeouts, and denials. Audit account references are SHA-256 pseudonyms; parameters and tokens are not included.
+- A dedicated offline audit journal encrypts those events with its own Android Keystore AES-GCM key, separate from connector credentials and device pairing. It is bounded, detects tampering, and refuses to silently recreate a missing key while records remain.
 
 The runtime accepts only trusted adapters shipped with the app; it is not an arbitrary downloaded-plugin execution environment. No concrete connector adapter is registered yet, so these safeguards are runtime infrastructure rather than a connected Gmail, WhatsApp, Calendar, Drive, social, or payments integration. A real connector must use the provider's official API and identity verification before it can be added to the registry.
 
