@@ -4,7 +4,9 @@ A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw 
 
 ## Project status
 
-This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+This repository contains two distinct Android workstreams: (1) the phone-bridge companion client in `android/`, and (2) a separately pinned, community-built standalone OpenClaw Gateway host APK verified by `.github/workflows/verified-android-host.yml`. They are not interchangeable.
+
+The standalone host workflow builds the AidanPark Claw app from pinned upstream commit `aa454a22d9bac29106adbd19bc8638c0e7dd86c3`, with OpenClaw `2026.10.2` and Node.js `24.21.0`. Its successful CI run validates the compatibility-fit check, UI dependency build, APK assembly, manifest-permission inspection, checksum generation, and artifact upload. It does **not** validate installation, onboarding, Gateway startup, background reliability, or messaging on the owner's phone. No feature is described as live until those checks pass.
 
 ## Design goals
 
@@ -25,9 +27,11 @@ This repository is the source workspace for the phone bridge. Implementation mus
 
 ## Android and host decision
 
-The previous local Gateway attempt used Termux/Ubuntu on Android, but that route is optional and is not a requirement for this bridge. The official Android app is a companion node and requires a running Gateway on macOS, Linux, or Windows via WSL2. See the [official Android support documentation](https://docs.openclaw.ai/android).
+The previous local Gateway attempt used Termux/Ubuntu on Android. The owner has since removed Termux, so the active no-Termux evaluation route is the standalone **Claw Android app** from the pinned AidanPark source above. Upstream describes this app as bundling its own terminal/runtime environment and installing OpenClaw within app-private storage; its README says a separate Termux installation is not required. This is a community project, not the official OpenClaw Android companion app.
 
-No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
+The official OpenClaw Android app is a companion node and requires a running Gateway elsewhere. See the [official Android support documentation](https://docs.openclaw.ai/android). The standalone Claw host APK and this repository's native phone-bridge client are separate applications with separate responsibilities; neither should be called the other.
+
+The standalone APK is a test artifact, not a release or deployment. It is pinned to OpenClaw `2026.10.2` and Node.js `24.21.0`; do not describe it as current-version parity with the installed CLI previously reported as `2026.12.18`. GitHub Actions only builds/tests the artifact and is not itself an always-on Gateway host. No public Gateway endpoint, paid host, or unauthenticated transport is introduced.
 
 ## Historical local-host constraint
 
