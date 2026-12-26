@@ -50,3 +50,24 @@ Before considering this route:
 ## Current outcome
 
 **Hold handset installation of the PR #6 APK.** The APK is a build artifact, not a verified working OpenClaw installation. Continue with source review and upstream compatibility tracking; do not claim the Gateway is running.
+
+
+## Free-host candidate review: GratisVPS
+
+Checked: 2026-12-26
+
+GratisVPS advertises a $0 one-year KVM VPS with 2 vCPU, 2 GB RAM, 40 GB NVMe and no payment card. Its own terms say free instances have no uptime guarantee or support commitment, share hardware/network capacity, and are deleted with all data at the end of the term. Its privacy policy says the website is ad-funded and uses Google advertising.
+
+Independent trust evidence is weak and concerning:
+- Trustpilot currently shows an unclaimed profile, 18 reviews, a 1.8/5 score, and 94% one-star reviews. Multiple reviewers allege that account activation or VPS provisioning was blocked after registration. Reviews are user-generated and are not conclusive proof of fraud, but the pattern is a material risk signal.
+- WHOIS shows the domain registrant is privacy-protected; the public record does not independently establish the legal operator.
+- The provider's own terms disclaim uptime and support commitments and place all backup responsibility on the user.
+
+References:
+- Provider terms: https://gratisvps.net/terms.html
+- Provider privacy policy: https://gratisvps.net/privacy.html
+- Provider free-plan specifications: https://gratisvps.net/plans.html
+- Trustpilot review profile: https://www.trustpilot.com/review/gratisvps.net
+- WHOIS record: https://www.whois.com/whois/gratisvps.net
+
+**Decision:** Do not use GratisVPS for owner messages, credentials, business conversations, or the primary OpenClaw Gateway. At most it could be considered for a disposable, non-sensitive staging test after the account and provisioning flow are independently verified. It is not a qualifying trusted production host.
