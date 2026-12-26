@@ -234,6 +234,18 @@ The Android companion contains a provider-neutral OAuth 2.0 Authorization Code +
 
 The custom app callback scheme can be claimed by another Android app, so PKCE is mandatory and protects the authorization code from being exchanged by an interceptor that lacks the verifier. A future provider integration should use the provider's recommended native-app redirect mechanism when it offers a stronger app-identity binding.
 
+## Read-only connector runtime
+
+A provider adapter does not receive unrestricted account credentials or an arbitrary network executor. The connector runtime now provides:
+
+- An immutable registry of app-shipped connectors and operation definitions. Each operation must explicitly declare READ_ONLY or WRITE; WRITE operations are denied by the runtime.
+- Account-specific credential lookup from the Android Keystore vault, expiry checks, and required-scope checks before execution.
+- A restricted credential view containing only the access token, token type, and granted scopes. Refresh tokens and other stored fields are never passed to connector code.
+- Bounded input and output sizes, a fixed worker pool with a bounded queue, per-account/per-operation rate limits, and per-operation timeouts with cancellation.
+- Recursive rejection of credential-shaped fields in connector results, plus audit events for starts, successes, failures, timeouts, and denials. Audit account references are SHA-256 pseudonyms; parameters and tokens are not included.
+
+The runtime accepts only trusted adapters shipped with the app; it is not an arbitrary downloaded-plugin execution environment. No concrete connector adapter is registered yet, so these safeguards are runtime infrastructure rather than a connected Gmail, WhatsApp, Calendar, Drive, social, or payments integration. A real connector must use the provider's official API and identity verification before it can be added to the registry.
+
 ### Provider-specific native OAuth constraints
 
 The generic app-owned callback is not automatically compatible with every provider. Provider registration and redirect rules must be checked before implementing an adapter:
