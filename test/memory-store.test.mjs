@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createMemoryMasterKey, createMemoryStore } from "../src/memory-store.mjs";
@@ -154,6 +154,42 @@ test("cannot insert a memory directly in an approved or privileged state", async
     f.store.put(candidate({ status: "deleted" })),
     /must enter as candidates/
   );
+});
+
+
+test("creates an encrypted backup and restores it into a separate vault", async t => {
+  const f = await fixture(t);
+  const item = await f.store.put(candidate());
+  await f.store.approve({ id: item.id, approvedBy: "owner" });
+  const backupPath = path.join(f.directory, "backup.enc");
+  assert.deepEqual(await f.store.backupTo({ destinationPath: backupPath }), {
+    ok: true, records: 1, encrypted: true
+  });
+  const targetPath = path.join(f.directory, "restored", "vault.enc");
+  const restored = createMemoryStore({ filePath: targetPath, masterKey: f.masterKey });
+  assert.deepEqual(await restored.restoreFrom({ sourcePath: backupPath }), {
+    ok: true, records: 1, restored: true
+  });
+  assert.equal((await restored.get({ scope: "owner" }))[0].value, "Brief and direct");
+  assert.equal((await readFile(backupPath, "utf8")).includes("Brief and direct"), false);
+});
+
+test("rejects a damaged backup without overwriting the existing vault", async t => {
+  const f = await fixture(t);
+  const item = await f.store.put(candidate());
+  await f.store.approve({ id: item.id, approvedBy: "owner" });
+  const backupPath = path.join(f.directory, "damaged.enc");
+  await f.store.backupTo({ destinationPath: backupPath });
+  const damaged = JSON.parse(await readFile(backupPath, "utf8"));
+  damaged.ciphertext = Buffer.from("tampered").toString("base64url");
+  await writeFile(backupPath, JSON.stringify(damaged), { mode: 0o600 });
+  await assert.rejects(f.store.restoreFrom({ sourcePath: backupPath }), /authentication failed/);
+  assert.equal((await f.store.get({ scope: "owner" }))[0].value, "Brief and direct");
+});
+
+test("refuses to back up over its active vault path", async t => {
+  const f = await fixture(t);
+  await assert.rejects(f.store.backupTo({ destinationPath: f.filePath }), /different absolute file path/);
 });
 
 test("serializes concurrent writes without losing records", async t => {
