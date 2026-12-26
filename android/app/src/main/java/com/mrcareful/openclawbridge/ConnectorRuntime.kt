@@ -188,6 +188,9 @@ class ConnectorRuntime(
 
         val stored = credentialLookup(connectorId, accountId)
             ?: deny(connectorId, accountId, operationId, "No credential is stored for this connector account")
+        if (stored.optString("provider_account_ref") != accountId) {
+            deny(connectorId, accountId, operationId, "Stored credential account binding does not match")
+        }
         val accessToken = stored.optString("access_token")
             .takeIf {
                 it.length in 1..MAX_TOKEN_LENGTH &&
