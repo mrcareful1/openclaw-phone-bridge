@@ -35,7 +35,7 @@ class OAuthAuthorizationSession(
             authorizationEndpoint, redirectUri, clientId, requestedScopes, allowedScopes
         )
         val registration = try {
-            OAuthCallbackRouter.register(redirectUri) { callbackUrl ->
+            OAuthCallbackRouter.register(redirectUri, request.state) { callbackUrl ->
                 try {
                     worker.execute {
                         runCatching {
