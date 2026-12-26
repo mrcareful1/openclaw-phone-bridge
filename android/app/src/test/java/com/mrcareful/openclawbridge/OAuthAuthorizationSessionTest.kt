@@ -123,6 +123,7 @@ class OAuthAuthorizationSessionTest {
             override val providerId = "registered-provider"
             override val displayName = "Registered Provider"
             override val authorizationEndpoint = endpoint
+            override val tokenEndpoint = "https://identity.example.test/token"
             override val clientId = "public-client"
             override val requestedScopes = scopes
             override val allowedScopes = scopes.toSet()
