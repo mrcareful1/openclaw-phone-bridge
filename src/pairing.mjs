@@ -83,6 +83,9 @@ export function createPairingManager({
 
       // The callback is the actual owner approval boundary. A code alone
       // never authorizes registration.
+      // Consume synchronously before awaiting the owner control surface so
+      // concurrent approval attempts cannot register the same request twice.
+      pending.delete(requestId);
       const approved = await approveOwner({
         requestId,
         deviceName: item.name,
@@ -90,13 +93,10 @@ export function createPairingManager({
         expiresAt: item.expiresAt
       });
       if (approved !== true) {
-        pending.delete(requestId);
         return { ok: false, reason: "owner_denied" };
       }
 
-      // Consume before persistence to prevent concurrent approvals. If the
-      // store fails, the request stays consumed and must be restarted.
-      pending.delete(requestId);
+      // If the store fails, the request stays consumed and must be restarted.
       const key = createDeviceKey();
       try {
         const device = await deviceStore.addDevice({ name: item.name, key });
