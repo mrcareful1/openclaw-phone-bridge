@@ -5,35 +5,100 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
-    private lateinit var store: BridgeCredentialStore
+    private lateinit var nameInput: EditText
+    private lateinit var requestIdInput: EditText
+    private lateinit var codeInput: EditText
+    private lateinit var messageInput: EditText
+    private lateinit var api: BridgeApiClient
+    private lateinit var worker: ExecutorService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = BridgeCredentialStore(this)
+        api = BridgeApiClient(BridgeCredentialStore(this))
+        worker = Executors.newSingleThreadExecutor()
 
-        val layout = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(32, 32, 32, 32)
+            setPadding(28, 28, 28, 28)
         }
-        val title = TextView(this).apply {
-            text = "OpenClaw Phone Bridge"
-            textSize = 24f
+        fun heading(value: String) = TextView(this).apply {
+            text = value
+            textSize = 18f
+            setPadding(0, 18, 0, 8)
         }
+        fun field(hintText: String, singleLine: Boolean = true) =
+            EditText(this).apply {
+                hint = hintText
+                isSingleLine = singleLine
+                if (!singleLine) minLines = 3
+            }
+        fun action(label: String, task: () -> String) {
+            content.addView(Button(this).apply {
+                text = label
+                setOnClickListener {
+                    setBusy(true)
+                    worker.execute {
+                        val result = runCatching(task).fold(
+                            onSuccess = { it },
+                            onFailure = { "Error: ${it.message ?: it.javaClass.simpleName}" }
+                        )
+                        runOnUiThread {
+                            status.text = result
+                            setBusy(false)
+                        }
+                    }
+                }
+            })
+        }
+
+        content.addView(heading("OpenClaw Phone Bridge"))
         status = TextView(this).apply {
-            textSize = 16f
-            setPadding(0, 24, 0, 24)
+            text = "Local bridge: 127.0.0.1:18790\nNot yet paired."
+            textSize = 15f
+            setPadding(0, 8, 0, 16)
         }
-        val refresh = Button(this).apply {
-            text = "Check pairing status"
-            setOnClickListener { refreshStatus() }
+        content.addView(status)
+
+        content.addView(heading("1. Request owner approval"))
+        nameInput = field("Device name (e.g. My Android phone)")
+        content.addView(nameInput)
+        action("Request pairing code") {
+            val challenge = api.requestPairing(nameInput.text.toString().ifBlank { "Android phone" })
+            requestIdInput.setText(challenge.requestId)
+            codeInput.setText(challenge.pairingCode)
+            "Pairing request created. Give the request ID to the owner console and approve this device there.\n\nRequest ID: ${challenge.requestId}\nPairing code: ${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
         }
-        val clear = Button(this).apply {
+
+        content.addView(heading("2. Claim after owner approval"))
+        requestIdInput = field("Pairing request ID")
+        codeInput = field("Eight-digit pairing code")
+        content.addView(requestIdInput)
+        content.addView(codeInput)
+        action("Claim approved pairing") {
+            api.claimPairing(requestIdInput.text.toString().trim(), codeInput.text.toString().trim())
+            "Pairing credential saved in Android Keystore."
+        }
+
+        content.addView(heading("3. Connect to OpenClaw"))
+        action("Check bridge and Gateway status") {
+            "Bridge authenticated. Gateway: ${api.status()}"
+        }
+        content.addView(heading("Send a message"))
+        messageInput = field("Message to OpenClaw", singleLine = false)
+        content.addView(messageInput)
+        action("Send message") {
+            api.chat(messageInput.text.toString())
+        }
+        content.addView(Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
@@ -41,27 +106,21 @@ class MainActivity : Activity() {
                     .setMessage("This removes the encrypted credential from this phone. The owner may still need to revoke the device at the bridge.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        store.clear()
-                        refreshStatus()
+                        BridgeCredentialStore(this@MainActivity).clear()
+                        status.text = "Local pairing cleared."
                     }
                     .show()
             }
-        }
-        layout.addView(title)
-        layout.addView(status)
-        layout.addView(refresh)
-        layout.addView(clear)
-        setContentView(layout)
-        refreshStatus()
+        })
+        setContentView(ScrollView(this).apply { addView(content) })
     }
 
-    private fun refreshStatus() {
-        status.text = try {
-            val saved = store.load()
-            if (saved == null) "Not paired. Secure storage is ready; pairing transport is not connected yet."
-            else "Paired device: ${saved.deviceId}\nCredential is encrypted with Android Keystore."
-        } catch (error: Exception) {
-            "Secure credential unavailable. Pair this device again.\n${error.javaClass.simpleName}"
-        }
+    private fun setBusy(busy: Boolean) {
+        status.text = if (busy) "Working…" else status.text
+    }
+
+    override fun onDestroy() {
+        if (::worker.isInitialized) worker.shutdownNow()
+        super.onDestroy()
     }
 }
