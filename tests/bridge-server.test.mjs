@@ -34,7 +34,8 @@ function setup(maxBodyBytes = 64 * 1024) {
   const bridge = createBridgeServer({
     deviceStore: {
       async getDevice() { return null; },
-      async listDevices() { return devices; }
+      async listDevices() { return devices; },
+      async revokeDevice(id) { return id === "device-1"; }
     },
     replayStore: { async claimNonce() { return { ok: true }; } },
     pairingManager,
@@ -118,4 +119,24 @@ test("rejects oversized and malformed JSON bodies", async t => {
     method: "POST", body: JSON.stringify({ name: "This body exceeds the configured test limit" })
   });
   assert.equal(oversized.status, 413);
+});
+
+
+test("device revocation requires owner authentication", async t => {
+  const { bridge } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const url = `http://127.0.0.1:${address.port}/v1/devices/revoke`;
+  const denied = await fetch(url, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1" })
+  });
+  assert.equal(denied.status, 401);
+  const allowed = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ deviceId: "device-1" })
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(await allowed.json(), { ok: true });
 });
