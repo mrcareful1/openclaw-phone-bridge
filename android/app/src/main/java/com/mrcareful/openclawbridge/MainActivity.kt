@@ -160,6 +160,9 @@ class MainActivity : Activity() {
         queueIdInput = field("Queued message ID (optional)")
         content.addView(queueIdInput)
         action("Queue message for later", capture = { messageInput.text.toString() }) { captured ->
+            require(!pendingQueueUnknown) {
+                "Delivery is uncertain. Check conversation history and resolve it before creating another queue item."
+            }
             val message = pendingQueueMessage ?: captured
             require(message.isNotBlank()) { "Enter a message to queue." }
             if (pendingQueueKey == null) {
@@ -204,7 +207,8 @@ class MainActivity : Activity() {
                         "Queue status: $queueState\n${answer.orEmpty()}"
                     }
                 } else {
-                    "No matching queue record is visible yet. Retry the same message to reuse its idempotency key."
+                    pendingQueueUnknown = true
+                    "No queue record was found. The earlier request may have completed or its record may have expired. Check conversation history before resolving; do not resend automatically."
                 }
             } else if (id.isNotBlank()) {
                 val item = api.getQueued(id)
