@@ -36,6 +36,31 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         store.save(deviceId, credential)
     }
 
+    fun listPending(ownerToken: String): String {
+        require(ownerToken.length >= 32) { "Owner token is invalid" }
+        val result = exchange("GET", "/v1/pairing/pending", ByteArray(0),
+            mapOf("Authorization" to "Bearer $ownerToken"))
+        return result.optJSONArray("pending")?.toString(2) ?: "[]"
+    }
+
+    fun approvePairing(requestId: String, ownerToken: String): String {
+        require(requestId.isNotBlank() && ownerToken.length >= 32)
+        val result = exchange("POST", "/v1/pairing/approve",
+            JSONObject().put("requestId", requestId).toString().toByteArray(Charsets.UTF_8),
+            mapOf("Authorization" to "Bearer $ownerToken"))
+        return if (result.optBoolean("ok")) "Device approved. The phone can now claim its one-time credential."
+            else "Approval was not completed: ${result.optString("reason", "unknown")}"
+    }
+
+    fun rejectPairing(requestId: String, ownerToken: String): String {
+        require(requestId.isNotBlank() && ownerToken.length >= 32)
+        val result = exchange("POST", "/v1/pairing/reject",
+            JSONObject().put("requestId", requestId).toString().toByteArray(Charsets.UTF_8),
+            mapOf("Authorization" to "Bearer $ownerToken"))
+        return if (result.optBoolean("ok")) "Pairing request rejected."
+            else "Pairing request was not found."
+    }
+
     fun status(): String {
         val saved = store.load() ?: error("This phone is not paired")
         val result = signedRequest("GET", "/v1/status", ByteArray(0), saved)
