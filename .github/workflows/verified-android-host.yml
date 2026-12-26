@@ -69,3 +69,21 @@ jobs:
           sha256sum "$APK"
       # Deliberately do not publish this APK: its OpenClaw 2026.10.2 pin is obsolete
       # and Android upgrade/migration is unresolved. This workflow is build evidence only.
+
+  candidate-version-fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed Android host source
+        uses: actions/checkout@v4
+        with:
+          repository: aidanpark/openclaw-android
+          ref: aa454a22d9bac29106adbd19bc8638c0e7dd86c3
+          path: android-source
+      - name: Set up Node.js for package inspection
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check current OpenClaw release against Android patches without installing it
+        working-directory: android-source
+        run: bash tests/verify-openclaw-fit.sh 2026.12.21 2026.10.2
