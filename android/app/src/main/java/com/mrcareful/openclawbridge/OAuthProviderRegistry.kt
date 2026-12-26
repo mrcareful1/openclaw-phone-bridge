@@ -1,6 +1,7 @@
 package com.mrcareful.openclawbridge
 
 import java.net.URI
+import java.util.Collections
 
 /**
  * Compile-time trusted provider adapter contract.
@@ -47,7 +48,7 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             val endpoint = URI(adapter.authorizationEndpoint)
             require(endpoint.scheme.equals("https", true) && endpoint.host != null &&
                 endpoint.rawUserInfo == null && endpoint.rawFragment == null) {
-                "OAuth provider authorization endpoint must be HTTPS"
+                "OAuth provider authorization endpoint must be HTTPS without user information or fragment"
             }
             require(adapter.clientId.isNotBlank() && adapter.clientId.length <= 512 &&
                 !adapter.clientId.any(Char::isWhitespace)) {
@@ -55,26 +56,53 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             }
             require(adapter.requestedScopes.isNotEmpty() &&
                 adapter.requestedScopes.distinct().size == adapter.requestedScopes.size &&
-                adapter.requestedScopes.all { it.isNotBlank() && it.length <= 256 } &&
+                adapter.requestedScopes.all(::validScope) &&
                 adapter.allowedScopes.size <= 100 &&
+                adapter.allowedScopes.all(::validScope) &&
                 adapter.requestedScopes.all { it in adapter.allowedScopes }) {
                 "OAuth provider scopes are invalid or exceed its approved allowlist"
             }
-            adapter.providerId to adapter
+            adapter.providerId to SnapshotAdapter(adapter)
         }
         require(entries.map { it.first }.distinct().size == entries.size) {
             "OAuth provider identifiers must be unique"
         }
-        providers = entries.toMap()
+        providers = Collections.unmodifiableMap(entries.toMap())
     }
 
     fun get(providerId: String): OAuthProviderAdapter? = providers[providerId]
 
     fun list(): List<ProviderSummary> = providers.values
         .sortedBy { it.displayName.lowercase() }
-        .map { ProviderSummary(it.providerId, it.displayName, it.requestedScopes.toList()) }
+        .map {
+            ProviderSummary(
+                it.providerId,
+                it.displayName,
+                Collections.unmodifiableList(ArrayList(it.requestedScopes))
+            )
+        }
+
+    private class SnapshotAdapter(source: OAuthProviderAdapter) : OAuthProviderAdapter {
+        override val providerId = source.providerId
+        override val displayName = source.displayName
+        override val authorizationEndpoint = source.authorizationEndpoint
+        override val clientId = source.clientId
+        override val requestedScopes: List<String> =
+            Collections.unmodifiableList(ArrayList(source.requestedScopes))
+        override val allowedScopes: Set<String> =
+            Collections.unmodifiableSet(HashSet(source.allowedScopes))
+
+        override fun exchangeCode(request: OAuthPkceTransactions.TokenExchangeRequest) =
+            source.exchangeCode(request)
+
+        override fun verifyIdentity(token: OAuthPkceTransactions.TokenResponse) =
+            source.verifyIdentity(token)
+    }
 
     companion object {
         private const val MAX_PROVIDERS = 64
+
+        private fun validScope(value: String): Boolean =
+            value.isNotEmpty() && value.all { it.code in 0x21..0x7e && it != '"' && it.code != 92 }
     }
 }
