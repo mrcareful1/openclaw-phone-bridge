@@ -71,3 +71,20 @@ References:
 - WHOIS record: https://www.whois.com/whois/gratisvps.net
 
 **Decision:** Do not use GratisVPS for owner messages, credentials, business conversations, or the primary OpenClaw Gateway. At most it could be considered for a disposable, non-sensitive staging test after the account and provisioning flow are independently verified. It is not a qualifying trusted production host.
+
+
+## Upstream status recheck: 2026-12-26
+
+The current OpenClaw stable release is now `2026.12.21` (published 2026-12-25), not `2026.12.19` as recorded in the first review.
+
+The Android compatibility risk is broader than the standalone Claw app:
+- OpenClaw core issue [#203495](https://github.com/openclaw/openclaw/issues/203495) remains open and was updated 2026-12-25. It documents the Claw App migration failure on `/data/user/0`.
+- OpenClaw core issue [#222370](https://github.com/openclaw/openclaw/issues/222370) remains open and documents a separate native Termux failure on Android 16: `doctor --fix` cannot complete its pre-repair SQLite recovery copy because the ancestor check reaches Android-owned `/data/data`.
+- Claw Android issue [#153](https://github.com/AidanPark/openclaw-android/issues/153) remains open with no maintainer response recorded.
+- Claw Android issue [#150](https://github.com/AidanPark/openclaw-android/issues/150) remains open and flags its old `2026.10.2` pin.
+
+This means neither the app-private Claw host nor a return to native Termux currently has a verified safe migration path for owner data. The Android-specific migration blocker is not solved merely by moving to the latest OpenClaw release.
+
+## CI artifact handling
+
+The workflow is retained as a source/build compatibility experiment against the exact old upstream pin. Its successful build must not be mistaken for a current or installable OpenClaw distribution. The workflow should not publish or retain an APK artifact while the pinned runtime is obsolete and the migration route is unresolved. The build output may be inspected within the CI job only.
