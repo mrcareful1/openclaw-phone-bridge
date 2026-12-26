@@ -142,7 +142,16 @@ export function createBridgeDeviceClient({
       if (!/^[A-Za-z0-9_-]{16,128}$/u.test(key)) {
         throw new TypeError("Offline queue idempotency key is invalid.");
       }
-      const payload = { model: "openclaw/default", messages };
+      const stored = await credentialStore.getCredential();
+      if (!stored || typeof stored.deviceId !== "string" || !KEY_PATTERN.test(stored.credential || "")) {
+        throw new Error("This device is not paired.");
+      }
+      const sessionDigest = new Uint8Array(await cryptoImpl.subtle.digest(
+        "SHA-256", new TextEncoder().encode(stored.deviceId)
+      ));
+      const conversationUser = `phone-bridge:${hex(sessionDigest)}`;
+      sessionDigest.fill(0);
+      const payload = { model: "openclaw/default", user: conversationUser, messages };
       if (temperature !== undefined) payload.temperature = temperature;
       if (max_tokens !== undefined) payload.max_tokens = max_tokens;
       if (top_p !== undefined) payload.top_p = top_p;
