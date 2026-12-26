@@ -161,4 +161,77 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
         assertFalse(persistedValues.contains("synthetic-refresh-token"))
     }
 
+    fun testRefreshRotatesTokensWithoutChangingVerifiedAccountOrScopes() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("first-access", "Bearer", "first-refresh", 3600L, scopes) },
+            { "verified-stable-subject" }
+        )
+
+        adapter.refreshAndStore(metadata.connectorId, metadata.accountId) { refreshToken ->
+            assertEquals("first-refresh", refreshToken)
+            OAuthPkceTransactions.TokenResponse(
+                "rotated-access", "Bearer", "rotated-refresh", 1800L, scopes
+            )
+        }
+
+        val stored = vault.get(metadata.connectorId, metadata.accountId)!!
+        assertEquals("rotated-access", stored.getString("access_token"))
+        assertEquals("rotated-refresh", stored.getString("refresh_token"))
+        assertEquals(metadata.accountId, stored.getString("provider_account_ref"))
+        assertEquals(scopes, (0 until stored.getJSONArray("granted_scopes").length())
+            .map { stored.getJSONArray("granted_scopes").getString(it) })
+    }
+
+    fun testRefreshScopeEscalationLeavesPreviousCredentialUntouched() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("original-access", "Bearer", "original-refresh", 3600L, scopes) },
+            { "verified-stable-subject" }
+        )
+
+        var rejected = false
+        try {
+            adapter.refreshAndStore(metadata.connectorId, metadata.accountId) {
+                OAuthPkceTransactions.TokenResponse(
+                    "escalated-access", "Bearer", "escalated-refresh", 1800L,
+                    listOf("profile.read", "mail.write")
+                )
+            }
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Refresh must not expand the previously granted scopes", rejected)
+        assertEquals(
+            "original-access",
+            vault.get(metadata.connectorId, metadata.accountId)!!.getString("access_token")
+        )
+    }
+
 }
