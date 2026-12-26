@@ -40,6 +40,33 @@ class PublicOAuthTokenClient(
         )
     }
 
+    fun refreshToken(
+        tokenEndpoint: String,
+        clientId: String,
+        refreshToken: String
+    ): OAuthPkceTransactions.TokenResponse {
+        require(clientId.isNotBlank() && clientId.length <= 512 &&
+            !clientId.any(Char::isWhitespace)) { "OAuth client ID is invalid" }
+        require(refreshToken.length in 1..MAX_FIELD_LENGTH &&
+            !refreshToken.any(Char::isWhitespace)) { "OAuth refresh token is malformed" }
+        val response = transport.postForm(
+            tokenEndpoint,
+            linkedMapOf(
+                "grant_type" to "refresh_token",
+                "client_id" to clientId,
+                "refresh_token" to refreshToken
+            )
+        )
+        return OAuthPkceTransactions.TokenResponse(
+            accessToken = requiredString(response, "access_token"),
+            tokenType = requiredString(response, "token_type"),
+            refreshToken = optionalString(response, "refresh_token") ?: refreshToken,
+            expiresInSeconds = optionalLong(response, "expires_in"),
+            grantedScopes = optionalString(response, "scope")?.split(Regex("[,\\\\s]+"))
+                ?.filter { it.isNotBlank() }
+        )
+    }
+
     fun fetchVerifiedIdentityDocument(
         identityEndpoint: String,
         accessToken: String
