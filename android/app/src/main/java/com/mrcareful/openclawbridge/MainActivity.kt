@@ -22,6 +22,8 @@ class MainActivity : Activity() {
     private lateinit var ownerTokenInput: EditText
     private var pendingQueueKey: String? = null
     private var pendingQueueMessage: String? = null
+    private var busy = false
+    private val actionButtons = mutableListOf<Button>()
     private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
     private lateinit var worker: ExecutorService
@@ -47,9 +49,10 @@ class MainActivity : Activity() {
                 if (!singleLine) minLines = 3
             }
         fun action(label: String, capture: () -> String = { "" }, task: (String) -> String) {
-            content.addView(Button(this).apply {
+            val button = Button(this).apply {
                 text = label
                 setOnClickListener {
+                    if (busy) return@setOnClickListener
                     val captured = capture()
                     setBusy(true)
                     worker.execute {
@@ -63,7 +66,9 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            })
+            }
+            actionButtons.add(button)
+            content.addView(button)
         }
 
         content.addView(heading("OpenClaw Phone Bridge"))
@@ -239,8 +244,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun setBusy(busy: Boolean) {
-        if (busy) status.text = "Working…"
+    private fun setBusy(value: Boolean) {
+        busy = value
+        actionButtons.forEach { it.isEnabled = !value }
+        if (value) status.text = "Working…"
     }
 
     override fun onDestroy() {
