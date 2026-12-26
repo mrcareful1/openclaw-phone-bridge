@@ -17,12 +17,17 @@ function setup(maxBodyBytes = 64 * 1024) {
     listPending() { return [...pending.values()].map(({ pairingCode, ...rest }) => rest); },
     async approvePairing({ requestId, pairingCode }) {
       const item = pending.get(requestId);
-      if (!item || item.pairingCode !== pairingCode || !approved) {
-        return { ok: false, reason: "owner_denied" };
-      }
+      if (!item || !approved) return { ok: false, reason: "owner_denied" };
+      pending.delete(requestId);
+      return { ok: true, device: { id: "device-1", name: item.name } };
+    },
+    claimCredential({ requestId, pairingCode }) {
+      const item = pending.get(requestId);
+      if (!item || pairingCode !== item.pairingCode) return { ok: false, reason: "invalid" };
       pending.delete(requestId);
       return { ok: true, device: { id: "device-1", name: item.name }, credential: "one-time-secret" };
-    }
+    },
+    rejectPairing({ requestId }) { return pending.delete(requestId); }
   };
   const bridge = createBridgeServer({
     deviceStore: {
@@ -37,7 +42,7 @@ function setup(maxBodyBytes = 64 * 1024) {
   return { bridge, setApproved: value => { approved = value; } };
 }
 
-test("binds only to loopback and reports gateway as disconnected", async t => {
+test("binds only to loopback, reports Gateway state, and serves the owner console", async t => {
   const { bridge } = setup();
   const address = await bridge.listen();
   t.after(() => bridge.close());
@@ -47,6 +52,9 @@ test("binds only to loopback and reports gateway as disconnected", async t => {
   assert.deepEqual(await response.json(), {
     ok: true, service: "openclaw-phone-bridge", gateway: "not_connected"
   });
+  const owner = await fetch(`http://127.0.0.1:${address.port}/owner`);
+  assert.equal(owner.status, 200);
+  assert.match(await owner.text(), /Owner Console/u);
 });
 
 test("requires owner authentication to view pending pairings and devices", async t => {
@@ -86,7 +94,13 @@ test("pairing requires owner-authenticated approval and returns credential only 
     body: JSON.stringify({ requestId: pairing.requestId, pairingCode: pairing.pairingCode })
   });
   assert.equal(approved.status, 200);
-  assert.equal((await approved.json()).credential, "one-time-secret");
+  assert.equal((await approved.json()).credential, undefined);
+  const claim = await fetch(`${base}/v1/pairing/claim`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ requestId: pairing.requestId, pairingCode: pairing.pairingCode })
+  });
+  assert.equal(claim.status, 200);
+  assert.equal((await claim.json()).credential, "one-time-secret");
 });
 
 test("rejects oversized and malformed JSON bodies", async t => {
