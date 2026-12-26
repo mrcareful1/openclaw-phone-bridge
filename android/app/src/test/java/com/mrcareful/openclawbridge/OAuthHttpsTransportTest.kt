@@ -134,7 +134,7 @@ class OAuthHttpsTransportTest {
     @Test fun publicTokenClientExchangesCodeWithPkceAndNoClientSecret() {
         val fake = FakeHttpsConnection(
             URL("https://oauth.example.test/token"),
-            responseBody = """{"access_token":"synthetic-access","token_type":"Bearer","refresh_token":"synthetic-refresh","expires_in":3600,"scope":"profile.read,profile.email"}""".toByteArray()
+            responseBody = """{"access_token":"synthetic-access","token_type":"Bearer","refresh_token":"synthetic-refresh","expires_in":3600,"refresh_token_expires_in":86400,"scope":"profile.read,profile.email"}""".toByteArray()
         )
         val client = PublicOAuthTokenClient(
             OAuthHttpsTransport(connectionFactory = { fake })
@@ -149,6 +149,7 @@ class OAuthHttpsTransportTest {
         assertEquals("synthetic-access", token.accessToken)
         assertEquals("synthetic-refresh", token.refreshToken)
         assertEquals(3600L, token.expiresInSeconds)
+        assertEquals(86400L, token.refreshTokenExpiresInSeconds)
         assertEquals(listOf("profile.read", "profile.email"), token.grantedScopes)
         assertTrue(body.contains("code_verifier=synthetic-verifier"))
         assertTrue(body.contains("grant_type=authorization_code"))
@@ -177,7 +178,7 @@ class OAuthHttpsTransportTest {
     @Test fun refreshFlowSupportsRotatingAndNonRotatingRefreshTokens() {
         val rotated = FakeHttpsConnection(
             URL("https://oauth.example.test/token"),
-            responseBody = """{"access_token":"new-access","token_type":"Bearer","refresh_token":"new-refresh","expires_in":3600,"scope":"profile.read"}""".toByteArray()
+            responseBody = """{"access_token":"new-access","token_type":"Bearer","refresh_token":"new-refresh","expires_in":3600,"refresh_token_expires_in":7200,"scope":"profile.read"}""".toByteArray()
         )
         val client = PublicOAuthTokenClient(
             OAuthHttpsTransport(connectionFactory = { rotated })
@@ -187,6 +188,7 @@ class OAuthHttpsTransportTest {
         )
         assertEquals("new-access", result.accessToken)
         assertEquals("new-refresh", result.refreshToken)
+        assertEquals(7200L, result.refreshTokenExpiresInSeconds)
         assertTrue(rotated.sentBody.toString("UTF-8").contains("grant_type=refresh_token"))
         assertFalse(rotated.sentBody.toString("UTF-8").contains("client_secret"))
 
