@@ -23,6 +23,7 @@ class MainActivity : Activity() {
     private var pendingQueueKey: String? = null
     private var pendingQueueMessage: String? = null
     private var pendingQueueId: String? = null
+    private var pendingQueueUnknown = false
     private var busy = false
     private val actionButtons = mutableListOf<Button>()
     private lateinit var pendingRequests: TextView
@@ -167,9 +168,10 @@ class MainActivity : Activity() {
                 pendingQueueKey = api.createQueueIdempotencyKey()
             }
             val receipt = api.queueChat(message, pendingQueueKey!!)
-            pendingQueueId = receipt.id
+            val item = api.getQueued(receipt.id)
+            reconcilePendingQueue(item, message)
             runOnUiThread { queueIdInput.setText(receipt.id) }
-            "Queue status: ${receipt.status}.\nMessage stored securely for delivery when Gateway is ready.\nQueue ID: ${receipt.id}"
+            "Queue status: ${item.optString("status")}.\nMessage is stored securely for delivery when Gateway is ready.\nQueue ID: ${receipt.id}"
         }
         action("Refresh queue status", capture = { queueIdInput.text.toString().trim() }) { id ->
             if (pendingQueueKey != null) {
@@ -217,6 +219,16 @@ class MainActivity : Activity() {
                 "Queued items:\n${api.listQueued().toString(2)}"
             }
         }
+        action("I checked conversation history — resolve unknown delivery") {
+            require(pendingQueueUnknown) {
+                "There is no unknown delivery to resolve. Refresh the queue status first."
+            }
+            pendingQueueId = null
+            pendingQueueKey = null
+            pendingQueueMessage = null
+            pendingQueueUnknown = false
+            "Unknown delivery was resolved locally. Nothing was resent. You may now send a new message."
+        }
         action("Cancel queued message", capture = { queueIdInput.text.toString().trim() }) { id ->
             require(id.isNotBlank()) { "Enter a queued message ID." }
             if (api.cancelQueued(id)) {
@@ -224,6 +236,7 @@ class MainActivity : Activity() {
                     pendingQueueId = null
                     pendingQueueKey = null
                     pendingQueueMessage = null
+                    pendingQueueUnknown = false
                 }
                 "Queued message cancelled."
             } else "This message is no longer queued and cannot be cancelled."
@@ -273,6 +286,8 @@ class MainActivity : Activity() {
         val unresolved = queueState in setOf("queued", "processing", "unknown") ||
             (queueState == "expired" && lastError.isNotBlank())
         if (unresolved) {
+            pendingQueueUnknown = queueState == "unknown" ||
+                (queueState == "expired" && lastError.isNotBlank())
             pendingQueueId = item.optString("id")
             pendingQueueKey = item.optString("idempotencyKey").takeIf { it.isNotBlank() }
             val queuedMessage = item.optJSONObject("payload")
@@ -282,6 +297,7 @@ class MainActivity : Activity() {
             pendingQueueId = null
             pendingQueueKey = null
             pendingQueueMessage = null
+            pendingQueueUnknown = false
         }
     }
 
