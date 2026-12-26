@@ -203,3 +203,11 @@ Set these secrets outside the repository before starting it:
 Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
 
 **Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and credentials are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The server does not yet forward messages to OpenClaw, implement TLS/remote transport, provide a browser/Android owner UI, or support multiple processes. Its `/v1/status` endpoint explicitly reports `gateway: not_connected`. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
+
+## Optional OpenClaw chat forwarding
+
+When the Gateway is already running on the same machine, the bridge can forward approved-device chat requests to OpenClaw's OpenAI-compatible Chat Completions endpoint. OpenClaw documents `POST /v1/chat/completions`; that endpoint is disabled by default and must be enabled in Gateway configuration. A Gateway bearer token grants full operator access, so it stays only on the bridge host and is never sent to the phone. See the [official Chat Completions API documentation](https://docs.openclaw.ai/gateway/openai-http-api).
+
+To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The bridge targets only `http://127.0.0.1:<port>`, using `OPENCLAW_GATEWAY_PORT` or port `18789`. Requests must be authenticated with the paired device key, must contain messages, and are restricted to `openclaw/default`; streaming is not yet supported. Gateway connection failures return a bounded error rather than falling back to another host.
+
+The bridge does not enable the Gateway endpoint or change OpenClaw configuration automatically. Confirm the Gateway is configured with token authentication and that the Chat Completions endpoint is enabled before setting the bridge token. Never set a public Gateway URL or expose either service to the internet.
