@@ -53,7 +53,8 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             }
             val tokenEndpoint = URI(adapter.tokenEndpoint)
             require(tokenEndpoint.scheme.equals("https", true) && tokenEndpoint.host != null &&
-                tokenEndpoint.rawUserInfo == null && tokenEndpoint.rawFragment == null) {
+                tokenEndpoint.rawUserInfo == null && tokenEndpoint.rawFragment == null &&
+                tokenEndpoint.rawQuery == null) {
                 "OAuth provider token endpoint must be HTTPS without user information or fragment"
             }
             require(adapter.clientId.isNotBlank() && adapter.clientId.length <= 512 &&
