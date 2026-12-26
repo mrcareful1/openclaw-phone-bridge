@@ -194,7 +194,7 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         if (typeof approvedBy !== "string" || !approvedBy.trim()) throw new TypeError("Owner approver is required.");
         const records = await load();
         const record = records.find(item => item.id === id);
-        if (!record || record.status !== "candidate" || record.evidence !== "owner-confirmed") return null;
+        if (!record || record.status !== "candidate" || record.evidence !== "owner-confirmed" ||\n            (record.scope === "session" && record.expiresAt <= now())) return null;
         record.status = "approved";
         record.approvedBy = approvedBy;
         await save(records);
@@ -213,6 +213,16 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
           (includeSensitive || item.sensitivity === "normal") &&
           item.status !== "deleted" && item.status !== "superseded" &&
           !(item.scope === "session" && item.expiresAt <= current))
+          .map(item => ({ ...item }));
+      });
+    },
+
+    history({ scope, subjectId = null } = {}) {
+      return serial(async () => {
+        if (!SCOPES.has(scope)) throw new TypeError("A valid memory scope is required.");
+        validateScope(scope, subjectId);
+        return (await load())
+          .filter(item => item.scope === scope && item.subjectId === subjectId)
           .map(item => ({ ...item }));
       });
     },
