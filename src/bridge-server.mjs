@@ -57,6 +57,7 @@ export function createBridgeServer({
   ownerToken,
   gatewayUrl,
   gatewayToken,
+  offlineOutbox,
   maxBodyBytes = MAX_BODY_BYTES
 }) {
   if (!deviceStore || typeof deviceStore.getDevice !== "function" ||
@@ -69,6 +70,12 @@ export function createBridgeServer({
   if (!pairingManager || typeof pairingManager.requestPairing !== "function" ||
       typeof pairingManager.approvePairing !== "function") {
     throw new TypeError("A pairing manager is required.");
+  }
+  if (offlineOutbox !== undefined &&
+      (!offlineOutbox || typeof offlineOutbox.enqueue !== "function" ||
+        typeof offlineOutbox.list !== "function" || typeof offlineOutbox.get !== "function" ||
+        typeof offlineOutbox.cancel !== "function")) {
+    throw new TypeError("Offline outbox must implement enqueue, list, get, and cancel.");
   }
   if (typeof ownerToken !== "string" || ownerToken.length < 32) {
     throw new TypeError("Owner token must contain at least 32 characters.");
@@ -102,6 +109,33 @@ export function createBridgeServer({
     } catch {
       return "not_ready";
     }
+  }
+
+  function validOfflineChatPayload(payload) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+        !Array.isArray(payload.messages) || payload.messages.length < 1 ||
+        payload.messages.length > 100 || payload.stream === true ||
+        (payload.model !== undefined && payload.model !== "openclaw/default") ||
+        Object.keys(payload).some(key => !["model", "messages", "temperature", "max_tokens", "top_p"].includes(key))) {
+      return false;
+    }
+    if (payload.messages.some(message =>
+      !message || typeof message !== "object" || Array.isArray(message) ||
+      !["system", "user", "assistant"].includes(message.role) ||
+      typeof message.content !== "string" || !message.content.trim() || message.content.length > 16_000
+    )) return false;
+    if (!payload.messages.some(message => message.role === "user")) return false;
+    if (payload.temperature !== undefined &&
+        (typeof payload.temperature !== "number" || !Number.isFinite(payload.temperature) ||
+          payload.temperature < 0 || payload.temperature > 2)) return false;
+    if (payload.top_p !== undefined &&
+        (typeof payload.top_p !== "number" || !Number.isFinite(payload.top_p) ||
+          payload.top_p < 0 || payload.top_p > 1)) return false;
+    if (payload.max_tokens !== undefined &&
+        (!Number.isSafeInteger(payload.max_tokens) || payload.max_tokens < 1 || payload.max_tokens > 4096)) {
+      return false;
+    }
+    return Buffer.byteLength(JSON.stringify(payload)) <= MAX_BODY_BYTES;
   }
 
   async function forwardChat(body, response) {
@@ -257,6 +291,38 @@ export function createBridgeServer({
           body: rawBody
         }, { replayStore, deviceId: device.id });
         if (!verified.ok) return json(response, 401, { error: verified.reason });
+        if (request.method === "POST" && url.pathname === "/v1/offline/outbox") {
+          if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
+          const body = parseJson(rawBody);
+          if (typeof body.idempotencyKey !== "string" || !validOfflineChatPayload(body.payload)) {
+            return json(response, 400, { error: "invalid_offline_chat_request" });
+          }
+          const payload = { ...body.payload, model: "openclaw/default" };
+          const queued = await offlineOutbox.enqueue({
+            deviceId: device.id,
+            idempotencyKey: body.idempotencyKey,
+            payload
+          });
+          return json(response, queued.duplicate ? 200 : 202, queued);
+        }
+
+        if (request.method === "GET" && url.pathname === "/v1/offline/outbox") {
+          if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
+          return json(response, 200, { items: await offlineOutbox.list({ deviceId: device.id }) });
+        }
+
+        const outboxItem = url.pathname.match(/^\\/v1\\/offline\\/outbox\\/([0-9a-f-]{36})$/u);
+        if (outboxItem && request.method === "GET") {
+          if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
+          const item = await offlineOutbox.get({ id: outboxItem[1], deviceId: device.id });
+          return item ? json(response, 200, item) : json(response, 404, { error: "outbox_item_not_found" });
+        }
+        if (outboxItem && request.method === "DELETE") {
+          if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
+          const cancelled = await offlineOutbox.cancel({ id: outboxItem[1], deviceId: device.id });
+          return json(response, cancelled ? 200 : 409, { ok: cancelled });
+        }
+
         if (request.method === "GET" && url.pathname === "/v1/status") {
           return json(response, 200, { ok: true, gateway: await gatewayReadiness() });
         }
