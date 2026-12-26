@@ -25,6 +25,8 @@ class OAuthCallbackRouterTest {
         OAuthCallbackRouter.register(redirect) { called = true }
         assertFalse(OAuthCallbackRouter.dispatch("openclawbridge://attacker/callback?code=x&state=s"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&state=s"))
+        assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&code=y&state=s"))
+        assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&iss=a&iss=b"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&error=denied&state=s"))
         assertFalse(called)
