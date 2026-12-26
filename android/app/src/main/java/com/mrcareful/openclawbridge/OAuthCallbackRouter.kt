@@ -2,6 +2,8 @@ package com.mrcareful.openclawbridge
 
 import java.net.URI
 import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /**
  * Process-local, one-shot router for the app-owned OAuth redirect.
@@ -13,13 +15,14 @@ import java.net.URLDecoder
 object OAuthCallbackRouter {
     private data class Active(
         val redirect: URI,
+        val expectedState: String,
         val handler: (String) -> Unit
     )
 
     private var active: Active? = null
 
     @Synchronized
-    fun register(redirectUri: String, handler: (String) -> Unit): AutoCloseable {
+    fun register(redirectUri: String, expectedState: String, handler: (String) -> Unit): AutoCloseable {
         val redirect = URI(redirectUri)
         require(redirect.scheme.equals("openclawbridge", true) &&
             redirect.rawAuthority == "oauth" &&
@@ -29,7 +32,8 @@ object OAuthCallbackRouter {
             "OAuth callback must use the app-owned openclawbridge://oauth/callback URI"
         }
         check(active == null) { "An OAuth callback is already pending" }
-        val registration = Active(redirect, handler)
+        require(expectedState.isNotBlank() && expectedState.length <= 256) { "OAuth state is invalid" }
+        val registration = Active(redirect, expectedState, handler)
         active = registration
         return AutoCloseable {
             synchronized(this) {
@@ -51,6 +55,10 @@ object OAuthCallbackRouter {
             val codes = parameters["code"].orEmpty()
             val errors = parameters["error"].orEmpty()
             if (states.size != 1 || states.single().isBlank() ||
+                !MessageDigest.isEqual(
+                    states.single().toByteArray(StandardCharsets.UTF_8),
+                    current.expectedState.toByteArray(StandardCharsets.UTF_8)
+                ) ||
                 codes.size + errors.size != 1 ||
                 (codes.singleOrNull()?.isBlank() == true) ||
                 (errors.singleOrNull()?.isBlank() == true)) return false
