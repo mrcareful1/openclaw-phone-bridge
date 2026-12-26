@@ -83,7 +83,7 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         body: ByteArray,
         headers: Map<String, String>
     ): JSONObject {
-        require(path.startsWith("/") || !path.contains("://"))
+        require(path.startsWith("/") && !path.startsWith("//") && !path.contains("://") && !path.contains("?") && !path.contains("#"))
         val connection = (URL(baseUrl, path.trimStart('/')).openConnection() as HttpURLConnection)
         try {
             connection.requestMethod = method
