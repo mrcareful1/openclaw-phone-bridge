@@ -165,3 +165,18 @@ Automated CI validates the request-signing primitive on Node 20, 22, and 24. Thi
 **Integration boundary:** the host must connect `approveOwner` to a trusted, authenticated owner-only control surface. It must never expose that callback as an unauthenticated route or let the requesting device approve itself. Pending requests are intentionally in-memory and disappear on restart; clients must request pairing again. The module is not yet wired to an HTTP server, Android app, or OpenClaw Gateway.
 
 The device vault and pairing coordinator are currently single-process components. Do not run multiple bridge instances against the same vault until cross-process locking and transactional replay-state storage are implemented.
+
+## Durable replay protection
+
+`src/replay-store.mjs` adds an encrypted, persistent nonce ledger, and `src/durable-request-auth.mjs` adds an asynchronous verifier that uses it after signature and timestamp validation.
+
+- Replay claims survive process/store recreation and are encrypted with AES-256-GCM.
+- Files are restricted to mode 0600; symlinks, broad permissions, malformed data, and authentication failures are rejected.
+- Claims are namespaced by the trusted device ID and retained for the full five-minute acceptance window from verification time.
+- Concurrent claims within one process/store instance serialize; duplicate claims are rejected.
+- The ledger has a configurable cap (maximum 100,000 entries) and fails closed when full. It never evicts unexpired claims to make room.
+- Invalid signatures do not consume replay entries.
+
+The verifier's `deviceId` must come from the trusted device-registry lookup associated with the key that was used to verify the request. Never trust a device ID supplied by the unauthenticated client. The replay-store encryption key must be kept separately from the repository and protected device-store key.
+
+**Operational limit:** this file-backed implementation is single-process only. It is not safe for multiple bridge processes or hosts sharing the same file because it does not provide cross-process transactions/locking. Use exactly one bridge process until a transactional shared database/locking layer is implemented. The durable verifier is a tested library component, not yet connected to a running HTTP bridge or Gateway.
