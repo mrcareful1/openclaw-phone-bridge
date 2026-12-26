@@ -51,6 +51,10 @@ class ConnectorOAuthVault(
         require(token.expiresInSeconds == null || token.expiresInSeconds in 1L..MAX_TOKEN_LIFETIME_SECONDS) {
             "OAuth refresh expiry is invalid"
         }
+        require(token.refreshTokenExpiresInSeconds == null ||
+            token.refreshTokenExpiresInSeconds in 1L..MAX_TOKEN_LIFETIME_SECONDS) {
+            "OAuth refresh-token expiry is invalid"
+        }
         val refreshedScopes = token.grantedScopes ?: previousScopes.toList()
         require(refreshedScopes.distinct().size == refreshedScopes.size &&
             refreshedScopes.all { it in previousScopes }) {
@@ -65,6 +69,10 @@ class ConnectorOAuthVault(
         updated.remove("expires_at")
         token.expiresInSeconds?.let {
             updated.put("expires_at", System.currentTimeMillis() + it * 1000L)
+        }
+        updated.remove("refresh_expires_at")
+        token.refreshTokenExpiresInSeconds?.let {
+            updated.put("refresh_expires_at", System.currentTimeMillis() + it * 1000L)
         }
         return vault.put(connectorId, accountId, updated)
     }
@@ -112,6 +120,7 @@ class ConnectorOAuthVault(
             .put("provider_account_ref", grant.accountId)
         grant.refreshToken?.let { credential.put("refresh_token", it) }
         grant.expiresAt?.let { credential.put("expires_at", it) }
+        grant.refreshExpiresAt?.let { credential.put("refresh_expires_at", it) }
         return vault.put(connectorId, grant.accountId, credential)
     }
 }
