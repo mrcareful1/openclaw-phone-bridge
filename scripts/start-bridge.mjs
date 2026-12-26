@@ -42,7 +42,7 @@ if (missing.length) {
   try {
     const address = await bridge.listen(port);
     process.stdout.write(`Bridge listening on http://${address.host}:${address.port}\n`);
-    process.stdout.write("Loopback only. Gateway forwarding is not configured.\n");
+    process.stdout.write(process.env.OPENCLAW_GATEWAY_TOKEN ? "Loopback only. Local Gateway forwarding is configured.\n" : "Loopback only. Gateway forwarding is not configured.\n");
     const shutdown = async () => {
       await bridge.close();
       process.exit(0);
