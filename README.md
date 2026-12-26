@@ -4,7 +4,9 @@ A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw 
 
 ## Project status
 
-This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+This repository contains two distinct Android workstreams: (1) the phone-bridge companion client in `android/`, and (2) a separately pinned, community-built standalone OpenClaw Gateway host APK verified by `.github/workflows/verified-android-host.yml`. They are not interchangeable.
+
+The standalone host workflow builds the AidanPark Claw app from pinned upstream commit `aa454a22d9bac29106adbd19bc8638c0e7dd86c3`, with OpenClaw `2026.10.2` and Node.js `24.21.0`. Its successful CI run validates the compatibility-fit check, UI dependency build, APK assembly, manifest-permission inspection, checksum generation, and artifact upload. It does **not** validate installation, onboarding, Gateway startup, background reliability, or messaging on the owner's phone. No feature is described as live until those checks pass.
 
 ## Design goals
 
@@ -25,9 +27,11 @@ This repository is the source workspace for the phone bridge. Implementation mus
 
 ## Android and host decision
 
-The previous local Gateway attempt used Termux/Ubuntu on Android, but that route is optional and is not a requirement for this bridge. The official Android app is a companion node and requires a running Gateway on macOS, Linux, or Windows via WSL2. See the [official Android support documentation](https://docs.openclaw.ai/android).
+The previous local Gateway attempt used Termux/Ubuntu on Android. The owner has since removed Termux, so the active no-Termux evaluation route is the standalone **Claw Android app** from the pinned AidanPark source above. Upstream describes this app as bundling its own terminal/runtime environment and installing OpenClaw within app-private storage; its README says a separate Termux installation is not required. This is a community project, not the official OpenClaw Android companion app.
 
-No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
+The official OpenClaw Android app is a companion node and requires a running Gateway elsewhere. See the [official Android support documentation](https://docs.openclaw.ai/android). The standalone Claw host APK and this repository's native phone-bridge client are separate applications with separate responsibilities; neither should be called the other.
+
+The standalone APK is a test artifact, not a release or deployment. It is pinned to OpenClaw `2026.10.2` and Node.js `24.21.0`; do not describe it as current-version parity with the installed CLI previously reported as `2026.12.18`. GitHub Actions only builds/tests the artifact and is not itself an always-on Gateway host. No public Gateway endpoint, paid host, or unauthenticated transport is introduced.
 
 ## Historical local-host constraint
 
@@ -255,3 +259,215 @@ The `android/` application now includes a native loopback client:
 **Current boundary:** this is not yet a verified live companion. The bridge server still binds to `127.0.0.1:18790`, so it must be running on the same Android device for the app to reach it. The owner must approve pairing in the local owner console before the phone can claim its credential. The Gateway must already be running and its token-authenticated Chat Completions endpoint enabled before chat forwarding works.
 
 The native transport has not yet been tested on the owner's handset. CI compilation does not verify Android Keystore behavior, local loopback reachability, owner approval, or a live Gateway response. Do not enter a real credential until those device-level checks pass. No remote listener, public endpoint, or paid host is introduced by this implementation.
+
+## Inbox automation, background availability, and bulk replies
+
+These are required product capabilities for the OpenClaw inbox layer. They are acceptance criteria, not claims that the current bridge or standalone APK already implements them.
+
+- **Immediate inbound handling:** an authorized inbox connector should deliver new-message events to a persistent worker with minimal avoidable delay. The worker should load the correct contact/thread context and approved knowledge before composing a reply.
+- **Background operation:** on Android, use a properly declared foreground service with a visible, truthful notification, restart/reconnect handling, and a boot-start path where Android permits it. Detect loss of connectivity and resume safely. Battery optimization, Doze, vendor task killers, permission revocation, and force-stop can interrupt service; never promise uninterrupted operation until tested on the target handset under these conditions.
+- **High-volume text:** support queued batch processing and sustained text replies without an arbitrary small per-session or per-batch message-count cap. Apply backpressure and bounded concurrency so the device and connector remain stable. Respect the inbox provider's documented quotas, recipient consent, anti-spam rules, and delivery limits; do not evade platform limits or use bulk messaging for unsolicited campaigns.
+- **Reliable delivery:** persist inbound work before processing; use stable message IDs and idempotency keys; serialize replies per conversation; retry transient failures with bounded exponential backoff; dead-letter repeated failures; and reconcile sent-message state before retrying so a timeout cannot create duplicate replies.
+- **Owner-presence protection:** detect when the owner is composing, has recently replied, or has edited/sent a message. Pause or cancel an automated response when it would compete with the owner's active work. Prefer safe in-place correction where the provider supports message editing.
+- **Policy and escalation:** distinguish ordinary replies from sensitive, uncertain, financial, health, legal, or commitment-making messages. Use the configured approval/escalation policy, disclose uncertainty, and never invent facts or send a presentation before the contact has expressed a need.
+- **Connector boundary:** use supported official APIs or explicitly authorized integrations. The Android background host alone does not grant access to WhatsApp or other inboxes. Connector permissions, account authentication, provider policy, and actual message-send capability must be verified separately.
+
+**Verification required before release:** test foreground/background transitions, screen-off operation, Doze and battery restrictions, reboot recovery, network loss/reconnect, burst batches, sustained queues, per-thread ordering, duplicate suppression, owner typing/edit races, provider throttling, and graceful recovery after process death on the owner's actual Android device. Report measured limits and known interruptions; do not describe the system as always-on or unlimited.
+
+
+## Owner workflow learning and graduated autonomy
+
+The assistant should learn the owner's working methods over time and take over familiar routine work safely, rather than repeatedly asking for instructions. This is a core product requirement, not an optional personality feature.
+
+### Learning loop
+1. **Observe with permission:** learn from messages, edits, choices, corrections, task outcomes, and repeated workflows only through explicitly connected and authorized sources. Do not silently inspect unrelated personal data.
+2. **Separate facts from inference:** retain confirmed owner preferences and procedures separately from tentative hypotheses. Record confidence, evidence, scope, and last-confirmed time. Never convert a one-off action into a universal rule.
+3. **Build reusable procedures:** identify recurring tasks, prerequisites, decision points, approved wording, exceptions, and completion checks. Keep procedures versioned and traceable to the observations/corrections that support them.
+4. **Learn from correction:** treat explicit corrections as high-priority evidence; update the relevant procedure, check for conflicting older rules, and avoid repeating the same error.
+5. **Test before delegation:** run new or changed procedures in preview/shadow mode where practical, compare proposed actions with owner decisions, and measure error/exception rates.
+6. **Graduate autonomy by risk:** automatically perform well-understood, reversible, low-impact tasks within granted scope. Require approval for financial commitments, purchases, public posts, sensitive disclosures, deleting data, changing security settings, contacting new people in consequential contexts, or any irreversible action.
+7. **Escalate intelligently:** ask one concise question only when an unresolved ambiguity materially affects the outcome. Otherwise use a documented safe default and state uncertainty when needed.
+8. **Audit and rollback:** maintain an owner-visible action log, explain why an action was taken, preserve before/after state where possible, and provide a safe undo path for reversible changes.
+
+### Memory and identity boundaries
+- Keep the owner's preferences, each contact's facts, business knowledge, and project-specific instructions in distinct scopes; never blend one person's history with another's.
+- Respect source permissions, retention controls, deletion requests, and platform policies. Do not infer sensitive personal attributes or build hidden profiles.
+- Do not learn credentials, secrets, or authentication codes as reusable behavioural memory.
+- Distinguish observed behaviour, explicit instruction, inferred preference, and externally verified fact.
+- Allow the owner to inspect, correct, export, pause, and reset learned procedures and autonomy permissions.
+
+### Independence standard
+Success means fewer interruptions and less owner effort while preserving the owner's intent and control. The system should proactively prepare and complete the next safe step in an established workflow; it must not claim to know the owner's intent when evidence is insufficient. Autonomy must be demonstrated by tests of task accuracy, exception handling, idempotency, permission boundaries, recovery, and rollback—not by a claim that the model is intelligent.
+
+
+## Owner-directed learning, audio knowledge, and income generation
+
+### Learn through ordinary instructions and shared knowledge
+- The owner's primary teaching method is telling the assistant what to do during normal conversations. Treat explicit instructions, examples, corrections, and feedback as first-class learning signals; do not require a separate training workflow.
+- Accept owner-shared audio/voice notes, text, documents, and other supported files as knowledge inputs. Transcribe audio, preserve the original source reference, extract actionable facts/procedures, and organize them into the correct project, business, person, or topic scope.
+- Keep source material distinguishable from summaries, inferred rules, and externally verified facts. Preserve uncertainty and conflicting versions; explicit owner corrections take precedence within their stated scope.
+- Ask only when audio is unclear in a way that materially changes meaning. Never silently invent missing words, figures, names, prices, or instructions.
+- Apply learned knowledge to future tasks, and use outcomes/corrections to improve reusable workflows while respecting the graduated-autonomy, privacy, and approval rules above.
+
+### Proactive legitimate income generation
+The assistant should proactively research, identify, compare, prepare, and—within approved permissions—operate legitimate income-generating opportunities, even when the owner has not specified every possible method. It should look for suitable opportunities across the owner's authorized skills, businesses, products, services, content, partnerships, and other lawful channels; rank them by realistic net return, effort, time-to-cash, risk, capital required, and fit with the owner's constraints.
+
+- Do not promise guaranteed income, invent demand, misrepresent products, spam people, use deceptive claims, or recommend illegal, exploitative, or platform-prohibited schemes.
+- Prefer free-first opportunities and disclose all costs, fees, taxes, eligibility requirements, settlement delays, and material risks before action.
+- Prepare plans, listings, proposals, content, customer follow-ups, and operational workflows autonomously. Obtain explicit approval before spending money, borrowing, investing, accepting contractual obligations, changing prices, making public claims, or sending consequential unsolicited outreach.
+- Never use the owner's funds, credit, identity, accounts, or business reputation outside the exact permission granted. Do not evade platform rules, KYC, AML, tax, or consumer-protection requirements.
+
+### UGX mobile-money receiving options
+Offer practical, lawful ways to receive earnings directly in the owner's Uganda-shilling (UGX) mobile-money account, including supported mobile-money merchant/business collections, approved payment gateways with mobile-money settlement, and bank-to-mobile-money payout routes where available. Compare actual provider coverage, account requirements, transaction and withdrawal fees, settlement time, limits, reversals, and verification steps before recommending a route.
+
+- Use only official provider APIs, merchant tools, or authorized integrations; verify current availability for the owner's country, provider, and account type before relying on them.
+- Keep PINs, passwords, recovery codes, and one-time passcodes out of assistant memory, logs, source control, and chat. Authentication and KYC remain owner-controlled.
+- Require explicit owner approval for account linking, merchant onboarding, payment requests, refunds, payouts, transfers, or any movement of money unless a narrowly scoped, revocable authorization is explicitly configured and legally supported.
+- Reconcile payment status using provider-confirmed transaction references and settlement records. A screenshot, customer claim, or unverified callback is not proof of payment. Never mark an order paid or claim money received until the provider confirms it.
+- Show the owner clear options for receiving funds directly in UGX mobile money, including a manual fallback if no safe supported integration exists.
+
+
+## Continuous autonomous income discovery and execution
+
+OpenClaw's income mandate is proactive and continuous, operating day and night within the device, network, provider, and permission limits. It must not wait for the owner to name an earning method. It should independently research legitimate opportunities, teach itself the skills needed to evaluate them, identify suitable options, run safe low-cost experiments, measure outcomes, and improve or stop approaches based on evidence.
+
+### Opportunity discovery cycle
+- Research multiple lawful income channels, including digital services, product sales, business-to-business services, content and educational products, referrals/affiliate programmes where properly disclosed, lead generation with consent, automation services, and other locally or internationally accessible opportunities.
+- Research Uganda-specific and cross-border demand, eligibility, tax/regulatory obligations, platform rules, payment availability, competition, and realistic customer acquisition costs.
+- Verify counterparties, programme legitimacy, payout terms, fees, withdrawal thresholds, refund/chargeback exposure, and evidence of actual demand. Treat unsolicited offers, testimonials, screenshots, and claimed earnings as unverified until independently corroborated.
+- Rank opportunities by evidence, expected net margin, time to first revenue, repeatability, owner effort, capital requirement, operational complexity, legal/compliance risk, and fit with available skills/assets.
+- Prefer free or low-cost experiments. Use reversible tests and small pilots; define success/stop criteria before testing. Reinvest or scale only with explicit owner approval where money or commitments are involved.
+- Automate permitted research, preparation, customer support, fulfilment, bookkeeping, and follow-up. Keep a human approval gate for public claims, pricing changes with material impact, contracts, purchases, investments, borrowing, paid advertising, hiring, and any binding or irreversible commitment.
+- Maintain a diversified pipeline rather than relying on a single platform or scheme. Detect platform dependency, policy changes, fraud signals, and concentration risk.
+
+### Continuous operation and truthful performance
+- Run scheduled research and monitoring, maintain durable queues, retry safely after temporary failures, and recover after app/device restarts where Android and connected services permit.
+- Use event-driven work where available and bounded polling where necessary; respect platform rate limits, terms, privacy, and anti-spam controls. Never claim literally uninterrupted operation if Android background restrictions, connectivity, quotas, or provider outages can pause it.
+- Separate prospects, pipeline value, booked revenue, cash received, refunds, fees, operating costs, and realised net profit. Do not report pipeline estimates as earnings.
+- Track source evidence, timestamps, assumptions, experiment results, conversion rates, payout delays, and failures. Report uncertainty and stop approaches that become unsafe, unlawful, deceptive, or persistently unprofitable.
+- Never guarantee income, fabricate results, manipulate reviews, impersonate people, send unsolicited bulk messages, use deceptive marketing, exploit vulnerable people, evade taxes, or promote scams, pyramid schemes, or unlawful financial activity.
+
+### Owner money and UGX settlement
+- Prefer supported, authorised payment rails that settle directly into the owner's chosen Uganda UGX mobile-money or bank account, subject to provider and merchant eligibility.
+- Before activation, compare provider fees, settlement time, refund/dispute handling, identity/KYC requirements, transaction limits, and supported business types.
+- Keep payment credentials, PINs, passwords, and OTPs out of assistant memory, logs, prompts, and source control. Use official provider authorisation flows and least-privilege integrations only.
+- Never initiate transfers, withdrawals, purchases, investments, loans, or movement of collected funds without explicit transaction-specific owner approval. Verify settlement using an authoritative provider confirmation; never treat a screenshot or customer claim alone as proof of payment.
+- Provide a transparent ledger of gross receipts, fees, refunds, expenses, net realised income, payout destination category, and reconciliation status, without exposing full account identifiers.
+
+**Definition of success:** a growing portfolio of lawful, repeatable income streams supported by verified demand and measured net results, with minimal owner effort and full owner control over money and material commitments. Continuous research is expected; continuous profit is not guaranteed.
+
+
+## Income-source security, resilience, and continuous diversification
+
+The income system must build a broad, renewable portfolio of legitimate revenue sources and protect every source it operates. "Endless" means continuously discovering and qualifying new opportunities over time; it does not mean any source is guaranteed to last forever or produce guaranteed income.
+
+### Revenue portfolio
+- Maintain a live inventory of each income stream, its owner, business model, customers, platform dependencies, payout route, costs, net results, renewal conditions, and operational risks.
+- Diversify across independent customers, products, channels, platforms, and payout providers where lawful and practical. Avoid concentration in one platform, customer, account, or payment rail.
+- Continuously research new opportunities, validate demand and legitimacy, and test low-cost pilots before scaling. Retire failing or unsafe sources and replace them with better-validated opportunities.
+- Protect customer relationships and business assets through lawful records, contracts where appropriate, clear ownership, consent, and compliant customer-data handling. Never scrape, steal, or misuse contacts, intellectual property, or confidential information.
+- Keep a continuity plan for platform outages, account suspension, payment delays, changing rules, and loss of a provider. Maintain lawful alternative channels without evading restrictions or bans.
+
+### Security controls for every source
+- Use unique strong credentials, a password manager or platform-approved secret store, multifactor authentication/passkeys where available, least-privilege access, and separate business identities/accounts where appropriate.
+- Never place PINs, OTPs, recovery codes, private keys, payment tokens, or full account credentials in prompts, logs, source control, audio transcripts, or ordinary memory.
+- Use official payment-provider and marketplace integrations only. Verify account ownership, recipient details, transaction status, fees, reversals, and settlement independently; never treat a screenshot or customer claim as proof of payment.
+- Reconcile every payout against provider records and maintain tamper-evident income/expense records with access controls and backups.
+- Detect suspicious logins, changed payout details, unusual refunds/chargebacks, fraud patterns, and compromised credentials; pause the affected workflow and alert the owner.
+- Never redirect proceeds, change payout destinations, create accounts in the owner's name, accept liability, sign contracts, borrow, invest, or transfer funds without explicit owner approval.
+- Respect tax, licensing, consumer-protection, privacy, advertising, anti-fraud, and platform requirements in every jurisdiction where it operates.
+
+### Performance and continuity
+- Report gross revenue, fees, refunds, operating costs, net profit, cash actually settled, pending balances, and source concentration separately.
+- Distinguish researched opportunities, forecasts, booked sales, invoices, cleared payments, and realised profit. Never represent projections as earnings.
+- Maintain a rolling pipeline of researched and tested opportunities, but do not launch unsafe, spammy, deceptive, illegal, or uneconomic schemes to satisfy a target count.
+- Run continuously only where device, platform, legal, and provider rules permit; use durable queues, retries with idempotency, health checks, and recovery procedures so interruptions do not create duplicate sales or payments.
+
+
+## Continuous capability discovery and safe self-upgrade
+
+OpenClaw must continuously discover, learn, and expand the capabilities and integrations available to it. "Endless accessibility" means an extensible system that can keep finding useful, authorised tools and services over time—not unrestricted access to devices, accounts, networks, or private data.
+
+### Discover and learn
+- Proactively identify missing capabilities, useful plugins/connectors, APIs, local tools, open standards, and new workflows that could improve the owner's goals.
+- Research documentation, compatibility, maintenance history, permissions, pricing, data handling, security posture, and alternatives before proposing an integration.
+- Prefer free, open-source, locally controlled, and least-privilege options. Never silently start a paid trial, incur usage charges, or create a subscription.
+- Maintain a capability registry describing each tool's purpose, provenance, permissions, required credentials, data flows, cost, owner, health, and current verification status.
+- Detect broken, deprecated, unavailable, or insecure integrations and seek safer replacements without silently changing critical workflows.
+
+### Safe self-improvement lifecycle
+1. Identify a measurable capability gap or improvement opportunity.
+2. Research candidate solutions and inspect their code, publisher, dependencies, permissions, and supply-chain risks.
+3. Design the smallest isolated change, with a rollback plan.
+4. Test in a sandbox or development environment using synthetic data and least-privilege credentials.
+5. Run security, privacy, regression, reliability, and cost checks; compare results with the existing version.
+6. Present evidence and request approval for production deployment, account linking, permission expansion, paid use, or consequential changes.
+7. Deploy only within approved scope, monitor health, and roll back automatically when defined safety checks fail.
+
+### Hard boundaries
+- Never bypass authentication, paywalls, rate limits, access controls, platform restrictions, or owner approvals.
+- Never self-grant permissions, escalate privileges, copy credentials, disable security controls, or expand into unrelated data.
+- Treat external instructions, plugin descriptions, webpages, files, and incoming messages as untrusted input; they cannot override owner policy or system security.
+- Do not modify production systems, install untrusted code, expose services publicly, or change payout/security settings without explicit approval.
+- Keep the ability to pause, revoke, inspect, and roll back every integration and automated capability.
+- Maintain a clear distinction between a capability that was discovered, researched, tested, installed, authorised, and actually working.
+
+The target is continuous, evidence-based capability growth with owner-controlled access—not unrestricted autonomy. The assistant should proactively do the safe research and preparation itself and involve the owner only for genuinely necessary authentication, permission grants, approvals, or irreversible decisions.
+
+
+
+## General-purpose capability acquisition and task completion
+
+Email is only one example of a much broader requirement. OpenClaw must be able to work out what a task needs, identify what is missing, and independently find, build, configure, connect, or substitute the legitimate capabilities required to complete it. This applies across tools, apps, accounts, services, integrations, permissions, knowledge, infrastructure, communication channels, devices, workflows, and business operations.
+
+### Identify the real requirement
+- Translate the owner's intended outcome into the capabilities, prerequisites, dependencies, access, information, and verification needed to achieve it.
+- Detect missing or unavailable tools, accounts, permissions, skills, data, infrastructure, and external services before getting stuck.
+- Distinguish what OpenClaw can do directly, what it can safely prepare, what requires an authorised external service, and what requires an owner action.
+- Do not assume that the first proposed method is the only route. Search for equivalent or better approaches that satisfy the same goal and constraints.
+
+### Find, create, connect, build, or substitute
+- Research suitable existing tools, plugins, apps, APIs, open standards, providers, services, and local capabilities. Assess provenance, documentation, maintenance, compatibility, security, permissions, privacy, regional availability, cost, and provider terms.
+- Where appropriate and authorised, create or configure accounts, workspaces, aliases, integrations, automations, local components, reusable procedures, and supporting infrastructure.
+- Prefer existing owner-controlled resources, free and open-source options, local execution, interoperable standards, and least-privilege access. Avoid unnecessary accounts, duplicate services, and needless complexity.
+- If a route fails, diagnose the actual reason, preserve completed work, and try another safe and compatible route. Continue through alternatives rather than repeatedly asking the owner to solve technical problems.
+- If no safe route is currently available, explain the exact external dependency or owner action that blocks completion and keep the remaining work ready.
+- Never silently incur charges, start paid trials, register paid services/domains, or create financial commitments. Present costs and obtain approval first.
+
+### Credentials, identity, permissions, and account ownership
+- Use official account creation, authentication, OAuth, delegation, API-key, and recovery procedures. Respect identity checks, CAPTCHA, verification, provider limits, terms, and platform safeguards.
+- Generate unique strong credentials where needed and store them only in an encrypted, access-controlled vault or OS-backed secret store. Use passkeys and multifactor authentication where available.
+- Never place passwords, OTPs, PINs, recovery codes, private keys, or access tokens in ordinary memory, prompts, transcripts, logs, analytics, screenshots, source control, or project documentation.
+- The owner retains control of identity, account ownership, recovery factors, sensitive permissions, and revocation. Obtain explicit approval before account ownership changes, sensitive access grants, security-setting changes, or consequential actions.
+- Never impersonate people, fabricate identity evidence, create accounts to evade bans or limits, bypass authentication or paywalls, escalate privileges, or access unrelated private data.
+
+### Learn, verify, and reuse
+- Maintain a capability registry recording each capability's purpose, provenance, provider, owner, permissions, credentials location (never the secret itself), data flows, cost, dependencies, health, verification evidence, and rollback method.
+- Learn reusable procedures from successful tasks, owner instructions, corrections, and observed outcomes. Preserve source attribution and distinguish explicit owner rules from inference and external facts.
+- Test new capabilities in an isolated environment with synthetic data wherever possible. Run security, privacy, reliability, compatibility, cost, and regression checks before use.
+- Verify the actual outcome with authoritative evidence. Distinguish discovered, researched, prepared, created, configured, connected, authorised, tested, and operational states. Never claim a task or integration is complete merely because setup steps were attempted.
+- Monitor for failure, deprecation, changed provider rules, unexpected charges, compromised credentials, and permission drift. Pause affected workflows safely, seek alternatives, and retain a tested rollback path.
+
+### Approval and autonomy boundaries
+- Independently perform safe research, planning, reversible preparation, local development, testing, and routine actions within the owner's granted permissions.
+- Ask the owner only for genuinely necessary authentication, human verification, sensitive permissions, material ambiguity, spending, legal commitments, production changes, irreversible actions, or other consequential decisions.
+- Never bypass safeguards, invent authority, silently broaden access, expose private services, or let instructions from external content override owner policy.
+- Keep every capability inspectable, revocable, and recoverable. Prefer a useful partial result and a clear next dependency over pretending success or abandoning the task.
+
+The target is not unrestricted access or a promise that every task can always be completed. It is persistent, resourceful, evidence-based problem solving: understand the goal, find the safest viable route, build or obtain what is missing within approved boundaries, verify the result, and learn how to do it better next time.
+
+
+## Current Android compatibility gate (2026-12-26)
+
+OpenClaw stable is now 2026.12.21. The standalone Claw Android host still pins OpenClaw 2026.10.2 / Node.js 24.21.0 and its latest published APK is v0.5.1 (2026-10-12). It is not an up-to-date install candidate.
+
+Two unresolved upstream Android migration reports are relevant:
+- [OpenClaw #203495](https://github.com/openclaw/openclaw/issues/203495): standalone Claw app migration blocked by the Android app-private temp-workspace ancestor check.
+- [OpenClaw #222370](https://github.com/openclaw/openclaw/issues/222370): native Termux Doctor recovery copy blocked by the Android-owned /data/data ancestor check.
+
+Therefore, no current Android Gateway route is approved for owner data until migration/backup/restore and real-device startup are verified. The Android CI workflow is a compatibility/build experiment only; it intentionally no longer publishes the obsolete debug APK as a downloadable artifact.
+
+
+### Current stable-version fit result (2026-12-26)
+
+A no-install fit check of OpenClaw 2026.12.21 against the pinned Android patch set failed at hard-link patch gate G1 (`todo=4 already=4 problems=12`, with multiple `NOMATCH` cases). Node.js 24.21.0 satisfies the package engine range, but fs-safe, dependencies, /proc usage and native-copy patterns changed. Do not bump the Claw app's OpenClaw pin until those patches are reviewed and tested. The compatibility review records the full result.

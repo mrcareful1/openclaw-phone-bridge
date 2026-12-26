@@ -1,0 +1,85 @@
+name: Verify and build Android-hosted OpenClaw
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/verified-android-host.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout bridge workspace
+        uses: actions/checkout@v4
+      - name: Checkout reviewed Android host source
+        uses: actions/checkout@v4
+        with:
+          repository: aidanpark/openclaw-android
+          ref: aa454a22d9bac29106adbd19bc8638c0e7dd86c3
+          path: android-source
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Cache Gradle
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android-source/android/**/*.gradle*', 'android-source/android/gradle/libs.versions.toml') }}
+          restore-keys: gradle-
+      - name: Verify the upstream-tested pinned OpenClaw version
+        working-directory: android-source
+        run: |
+          set -euo pipefail
+          grep -q '^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$' platforms/openclaw/config.env
+          grep -q '^PLATFORM_NODE_VERSION="24.21.0"$' platforms/openclaw/config.env
+          bash tests/verify-openclaw-fit.sh 2026.10.2 2026.10.2
+      - name: Install WebView UI dependencies
+        working-directory: android-source/android/www
+        run: npm ci
+      - name: Build standalone Android Gateway APK
+        working-directory: android-source/android
+        run: ./gradlew assembleDebug
+      - name: Verify APK permissions and checksum
+        working-directory: android-source
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          apkanalyzer manifest permissions "$APK"
+          sha256sum "$APK"
+      # Deliberately do not publish this APK: its OpenClaw 2026.10.2 pin is obsolete
+      # and Android upgrade/migration is unresolved. This workflow is build evidence only.
+
+  candidate-version-fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reviewed Android host source
+        uses: actions/checkout@v4
+        with:
+          repository: aidanpark/openclaw-android
+          ref: aa454a22d9bac29106adbd19bc8638c0e7dd86c3
+          path: android-source
+      - name: Set up Node.js for package inspection
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check current OpenClaw release against Android patches without installing it
+        working-directory: android-source
+        run: bash tests/verify-openclaw-fit.sh 2026.12.21 2026.10.2
