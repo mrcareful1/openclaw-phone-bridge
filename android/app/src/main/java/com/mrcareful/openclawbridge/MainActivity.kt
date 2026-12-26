@@ -193,7 +193,7 @@ class MainActivity : Activity() {
                         ?.optJSONArray("choices")?.optJSONObject(0)
                         ?.optJSONObject("message")?.optString("content")
                     if (queueState == "unknown" ||
-                        (queueState == "expired" && item.optString("lastError").isNotBlank())) {
+                        (queueState == "expired" && !item.isNull("lastError") && item.optString("lastError").isNotBlank())) {
                         "Delivery outcome is unknown. Do not resend this message; check the conversation history.\nQueue ID: $foundId"
                     } else {
                         "Queue status: $queueState\n${answer.orEmpty()}"
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
                     ?.optJSONArray("choices")?.optJSONObject(0)
                     ?.optJSONObject("message")?.optString("content")
                 if (queueState == "unknown" ||
-                    (queueState == "expired" && item.optString("lastError").isNotBlank())) {
+                    (queueState == "expired" && !item.isNull("lastError") && item.optString("lastError").isNotBlank())) {
                     "Delivery outcome is unknown. Do not resend this message; check the conversation history.\nQueue ID: $id"
                 } else {
                     "Queue status: $queueState\n${answer.orEmpty()}"
