@@ -342,7 +342,7 @@ export function createBridgeServer({
           return json(response, 200, { items: await offlineOutbox.list({ deviceId: device.id }) });
         }
 
-        const outboxItem = url.pathname.match(/^\\/v1\\/offline\\/outbox\\/([0-9a-f-]{36})$/u);
+        const outboxItem = url.pathname.match(/^\/v1\/offline\/outbox\/([0-9a-f-]{36})$/u);
         if (outboxItem && request.method === "GET") {
           if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
           const item = await offlineOutbox.get({ id: outboxItem[1], deviceId: device.id });
