@@ -57,6 +57,49 @@ A powerful system that is difficult to operate does not meet the requirement.
 - Improve through tests, feedback, incident learning, and documented changes—not unsupported self-modification.
 - Require review and tests before learned behavior changes affect external actions.
 
+
+## 1.6 Instant recall across the full knowledge history (critical requirement)
+
+The assistant must be able to retrieve and use relevant information from the entire authorized knowledge history, regardless of its size, age, or how long ago a discussion occurred. Recall must feel immediate in an active conversation; the owner must not need to repeat information merely because it was discussed many messages, sessions, or months earlier.
+
+This is a retrieval and context-assembly requirement, not a promise that a model can hold an unlimited transcript in its working context or that every fact can be recalled with zero latency.
+
+### Required behavior
+- Search the complete authorized memory corpus, not only the latest chat, a short rolling summary, or a fixed recent-message window.
+- Retrieve relevant facts, decisions, corrections, commitments, preferences, documents, and conversation episodes from old and new discussions.
+- Use retrieved knowledge in the active chat before composing an answer or taking an action, whenever it is relevant.
+- Connect related information across conversations and projects while preserving person, project, date, source, and permission boundaries.
+- Resolve conflicts using explicit correction history, source authority, and recency; surface unresolved conflicts instead of silently choosing.
+- Retrieve the original supporting passage or source when precision matters; summaries must never replace access to the underlying evidence.
+- Preserve exact details such as names, figures, dates, dosage instructions, prices, and approved wording without lossy summarization.
+- Support natural references such as "what did we decide?", "use the version from last month", and "continue where we stopped" without requiring the owner to identify a file or repeat the discussion.
+- Proactively bring relevant remembered context into the current task, but do not inject unrelated personal information.
+- If no reliable match exists, say that the information was not found or is not verified; never fabricate recall.
+
+### Required technical design
+- Maintain durable, indexed memory with hybrid retrieval: exact keyword/phrase search, structured metadata filters, semantic/vector retrieval, and relationship/entity links.
+- Index messages, files, decisions, and approved external knowledge with stable source identifiers, timestamps, authorship, access controls, and provenance.
+- Store atomic facts and decisions separately from episode-level conversation records and generated summaries.
+- Keep summaries as navigation aids only; retain source records and support drill-down to exact evidence.
+- Use incremental indexing and update indexes after new messages, corrections, file changes, and approved learning events.
+- Use query expansion and multi-stage retrieval/reranking to find paraphrases, older references, and related context without relying on one embedding match.
+- Assemble a compact, relevance-ranked memory packet for each active turn, with source references, confidence, dates, and conflict indicators.
+- Retrieve again during a multi-step task when new entities or facts become relevant; do not treat the first retrieval as exhaustive.
+- Cache frequently used owner preferences and active-project context while respecting updates, expiry, permissions, and invalidation.
+- Keep retrieval fast through appropriate database indexes, bounded queries, background indexing, and measurable latency budgets. Never trade away correctness or access control for speed.
+- Support backups, restore, index rebuilds, migrations, and integrity checks so large memory stores remain usable over time.
+- Enforce tenant, contact, project, and permission filters before results reach the model. Retrieval must not leak another person's private context into an active chat.
+
+### Acceptance and performance tests
+- A fact discussed far back in a long conversation can be retrieved by exact wording and by a natural paraphrase.
+- A relevant decision from an old, separate session is available during a new active chat without the owner restating it.
+- New corrections immediately supersede stale cached answers and are reflected in subsequent retrieval.
+- Exact figures and critical instructions can be traced to their original source passage.
+- Retrieval remains useful as the corpus grows to large message and document volumes; benchmark at increasing corpus sizes rather than testing only a small demo.
+- Measure end-to-end recall latency, retrieval precision/recall, source-grounding accuracy, and cross-context leakage. Set and publish explicit service-level targets before claiming "instant" performance.
+- A cold start, cache miss, index rebuild, or temporary search failure must be reported honestly and must not cause invented answers.
+- Active-chat tests verify that relevant recalled knowledge is actually used in the response or workflow, not merely returned by a search subsystem.
+
 ## 2. Workflow adaptability
 
 ### 2.1 WhatsApp and conversations
