@@ -54,7 +54,7 @@ object BridgeRequestSigner {
     ): SignedHeaders {
         require(credential.matches(Regex("^[A-Za-z0-9_-]{43}$"))) { "Invalid device credential." }
         require(method.matches(Regex("^[A-Z]{3,10}$"))) { "Invalid HTTP method." }
-        require(path.startsWith("/") && !path.contains('\\n') && !path.contains('\\r') &&
+        require(path.startsWith("/") && !path.contains('\n') && !path.contains('\r') &&
             !path.contains('?') && !path.contains('#')) { "Invalid request path." }
         require(timestampMs >= 0) { "Invalid timestamp." }
         require(noncePattern.matches(nonce)) { "Invalid request nonce." }
