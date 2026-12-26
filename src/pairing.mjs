@@ -31,11 +31,18 @@ export function createPairingManager({
   }
 
   const pending = new Map();
+  const approved = new Map();
 
   function expire() {
     const current = now();
     for (const [id, item] of pending) {
       if (item.expiresAt <= current) pending.delete(id);
+    }
+    for (const [id, item] of approved) {
+      if (item.expiresAt <= current) {
+        item.credential = "";
+        approved.delete(id);
+      }
     }
   }
 
@@ -70,43 +77,50 @@ export function createPairingManager({
       }));
     },
 
-    async approvePairing({ requestId, pairingCode }) {
+    async approvePairing({ requestId }) {
       expire();
       const item = pending.get(requestId);
       if (!item) return { ok: false, reason: "request_missing_or_expired" };
-      if (typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
-          hashCode(pairingCode) !== item.codeHash) {
-        item.attempts += 1;
-        if (item.attempts >= MAX_ATTEMPTS) pending.delete(requestId);
-        return { ok: false, reason: "invalid_code" };
-      }
 
-      // The callback is the actual owner approval boundary. A code alone
-      // never authorizes registration.
-      // Consume synchronously before awaiting the owner control surface so
-      // concurrent approval attempts cannot register the same request twice.
+      // Only the authenticated owner control surface can call this method.
       pending.delete(requestId);
-      const approved = await approveOwner({
+      const approvedByOwner = await approveOwner({
         requestId,
         deviceName: item.name,
         createdAt: item.createdAt,
         expiresAt: item.expiresAt
       });
-      if (approved !== true) {
+      if (approvedByOwner !== true) {
         return { ok: false, reason: "owner_denied" };
       }
 
-      // If the store fails, the request stays consumed and must be restarted.
       const key = createDeviceKey();
       try {
         const device = await deviceStore.addDevice({ name: item.name, key });
-        // The credential is returned only to the caller of the owner-authenticated
-        // approval operation; never include it in pending/list responses.
-        return { ok: true, device, credential: key };
+        approved.set(requestId, {
+          codeHash: item.codeHash,
+          credential: key,
+          device,
+          expiresAt: item.expiresAt
+        });
+        return { ok: true, device };
       } catch (error) {
         key.fill?.(0);
         throw error;
       }
+    },
+
+    claimCredential({ requestId, pairingCode }) {
+      expire();
+      const item = approved.get(requestId);
+      if (!item || typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
+          hashCode(pairingCode) !== item.codeHash) {
+        return { ok: false, reason: "approval_not_ready_or_code_invalid" };
+      }
+      approved.delete(requestId);
+      const credential = item.credential;
+      item.credential = "";
+      return { ok: true, device: item.device, credential };
     },
 
     rejectPairing({ requestId }) {
@@ -116,6 +130,8 @@ export function createPairingManager({
     clearPending() {
       const count = pending.size;
       pending.clear();
+      for (const item of approved.values()) item.credential = "";
+      approved.clear();
       return count;
     }
   });
