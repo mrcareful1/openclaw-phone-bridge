@@ -151,7 +151,9 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         if (typeof value !== "string" || !value.trim() || Buffer.byteLength(value, "utf8") > MAX_VALUE_BYTES) {
           throw new TypeError("Memory value must contain 1–32768 UTF-8 bytes.");
         }
-        if (!EVIDENCE.has(evidence) || !STATUSES.has(status)) throw new TypeError("Invalid evidence or status.");
+        if (!EVIDENCE.has(evidence) || status !== "candidate") {
+          throw new TypeError("New memories must enter as candidates; state changes use dedicated approval or review methods.");
+        }
         if (["inferred", "unverified"].includes(evidence) && status === "approved") {
           throw new Error("Inferred or unverified memories cannot be approved.");
         }
@@ -166,19 +168,15 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
           throw new TypeError("Session memory must expire in the future.");
         }
         if (scope !== "session" && expiresAt !== null) throw new TypeError("Expiry is only valid for session scope.");
-        if (status === "approved" && (evidence !== "owner-confirmed" || typeof approvedBy !== "string" || !approvedBy.trim())) {
-          throw new Error("Only owner-confirmed evidence with an approver can be approved.");
-        }
-
         const records = await load();
         if (records.length >= MAX_RECORDS) throw new Error("Memory vault is full.");
         const existing = records.filter(item => item.scope === scope &&
           item.subjectId === subjectId && item.key === memoryKey && item.status !== "deleted");
         const version = existing.reduce((max, item) => Math.max(max, item.version), 0) + 1;
         const record = {
-          id: randomUUID(), scope, subjectId, key: memoryKey, value, evidence, status,
+          id: randomUUID(), scope, subjectId, key: memoryKey, value, evidence, status: "candidate",
           sourceType, sourceRef, createdAt: new Date(now()).toISOString(), expiresAt,
-          sensitivity, approvedBy: status === "approved" ? approvedBy : null, version
+          sensitivity, approvedBy: null, version
         };
         validateRecord(record);
         records.push(record);
