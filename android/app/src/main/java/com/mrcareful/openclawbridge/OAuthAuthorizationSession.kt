@@ -26,23 +26,28 @@ class OAuthAuthorizationSession(
         return callbackCancelled || transactionCancelled
     }
 
-    /** Starts only a provider adapter admitted by the app's trusted provider registry. */
+    /** Starts only a provider registered in the app's trusted, immutable allowlist. */
     fun begin(
-        adapter: OAuthProviderAdapter,
+        registry: OAuthProviderRegistry,
+        providerId: String,
         onComplete: (ConnectorCredentialVault.Metadata) -> Unit,
         onFailure: (Throwable) -> Unit
-    ): OAuthPkceTransactions.AuthorizationRequest = begin(
-        connectorId = adapter.providerId,
-        authorizationEndpoint = adapter.authorizationEndpoint,
-        redirectUri = APP_REDIRECT_URI,
-        clientId = adapter.clientId,
-        requestedScopes = adapter.requestedScopes,
-        allowedScopes = adapter.allowedScopes.toList(),
-        exchangeCode = adapter::exchangeCode,
-        verifyIdentity = adapter::verifyIdentity,
-        onComplete = onComplete,
-        onFailure = onFailure
-    )
+    ): OAuthPkceTransactions.AuthorizationRequest {
+        val adapter = registry.get(providerId)
+            ?: throw IllegalArgumentException("OAuth provider is not installed or approved")
+        return begin(
+            connectorId = adapter.providerId,
+            authorizationEndpoint = adapter.authorizationEndpoint,
+            redirectUri = APP_REDIRECT_URI,
+            clientId = adapter.clientId,
+            requestedScopes = adapter.requestedScopes,
+            allowedScopes = adapter.allowedScopes.toList(),
+            exchangeCode = adapter::exchangeCode,
+            verifyIdentity = adapter::verifyIdentity,
+            onComplete = onComplete,
+            onFailure = onFailure
+        )
+    }
 
     fun begin(
         connectorId: String,
