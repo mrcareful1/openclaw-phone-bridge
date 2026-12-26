@@ -82,7 +82,7 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             )
         }
 
-    private class SnapshotAdapter(source: OAuthProviderAdapter) : OAuthProviderAdapter {
+    private class SnapshotAdapter(private val source: OAuthProviderAdapter) : OAuthProviderAdapter {
         override val providerId = source.providerId
         override val displayName = source.displayName
         override val authorizationEndpoint = source.authorizationEndpoint
