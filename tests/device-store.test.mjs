@@ -56,9 +56,11 @@ test("refuses an incorrect master key and tampered vault", async t => {
   const device = await f.store.addDevice({ name: "Phone", key: createDeviceKey() });
   const wrong = createDeviceStore({ filePath: f.filePath, masterKey: createDeviceStoreMasterKey() });
   await assert.rejects(wrong.getDevice(device.id), /authentication failed/u);
-  const raw = await readFile(f.filePath, "utf8");
-  await (await import("node:fs/promises")).writeFile(f.filePath, raw.replace(/.$/u, "x"));
-  await assert.rejects(f.store.listDevices());
+  const envelope = JSON.parse(await readFile(f.filePath, "utf8"));
+  const first = envelope.ciphertext[0];
+  envelope.ciphertext = (first === "A" ? "B" : "A") + envelope.ciphertext.slice(1);
+  await (await import("node:fs/promises")).writeFile(f.filePath, JSON.stringify(envelope));
+  await assert.rejects(f.store.listDevices(), /authentication failed/u);
 });
 
 test("refuses vault files with broad permissions and symlinks", async t => {
