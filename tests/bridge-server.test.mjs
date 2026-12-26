@@ -259,6 +259,7 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
 });
 
 test("offline outbox rejects unsafe payloads and unauthenticated callers", async t => {
+  const payload = { messages: [{ role: "user", content: "offline" }] };
   const key = randomBytes(32).toString("base64url");
   const bridge = createBridgeServer({
     deviceStore: {
