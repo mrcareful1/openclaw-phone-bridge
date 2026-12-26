@@ -466,3 +466,8 @@ Two unresolved upstream Android migration reports are relevant:
 - [OpenClaw #222370](https://github.com/openclaw/openclaw/issues/222370): native Termux Doctor recovery copy blocked by the Android-owned /data/data ancestor check.
 
 Therefore, no current Android Gateway route is approved for owner data until migration/backup/restore and real-device startup are verified. The Android CI workflow is a compatibility/build experiment only; it intentionally no longer publishes the obsolete debug APK as a downloadable artifact.
+
+
+### Current stable-version fit result (2026-12-26)
+
+A no-install fit check of OpenClaw 2026.12.21 against the pinned Android patch set failed at hard-link patch gate G1 (`todo=4 already=4 problems=12`, with multiple `NOMATCH` cases). Node.js 24.21.0 satisfies the package engine range, but fs-safe, dependencies, /proc usage and native-copy patterns changed. Do not bump the Claw app's OpenClaw pin until those patches are reviewed and tested. The compatibility review records the full result.
