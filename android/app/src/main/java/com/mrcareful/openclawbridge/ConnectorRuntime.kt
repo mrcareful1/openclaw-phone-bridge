@@ -177,7 +177,11 @@ class ConnectorRuntime(
         require(accountId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}:[a-f0-9]{32}$"))) {
             "Connector account identifier is invalid"
         }
-        val parameterBytes = parameters.toString().toByteArray(StandardCharsets.UTF_8)
+        val parameterText = parameters.toString()
+        require(parameterText.length <= MAX_PARAMETER_BYTES) {
+            "Connector input exceeded the size limit"
+        }
+        val parameterBytes = parameterText.toByteArray(StandardCharsets.UTF_8)
         try {
             require(parameterBytes.size <= MAX_PARAMETER_BYTES) {
                 "Connector input exceeded the size limit"
@@ -286,7 +290,11 @@ class ConnectorRuntime(
         }
 
         try {
-            val resultBytes = result.toString().toByteArray(StandardCharsets.UTF_8)
+            val resultText = result.toString()
+            require(resultText.length <= operation.maxResultBytes) {
+                "Connector result exceeded the size limit"
+            }
+            val resultBytes = resultText.toByteArray(StandardCharsets.UTF_8)
             try {
                 require(resultBytes.size <= operation.maxResultBytes) {
                     "Connector result exceeded the size limit"
