@@ -355,3 +355,30 @@ OpenClaw's income mandate is proactive and continuous, operating day and night w
 - Provide a transparent ledger of gross receipts, fees, refunds, expenses, net realised income, payout destination category, and reconciliation status, without exposing full account identifiers.
 
 **Definition of success:** a growing portfolio of lawful, repeatable income streams supported by verified demand and measured net results, with minimal owner effort and full owner control over money and material commitments. Continuous research is expected; continuous profit is not guaranteed.
+
+
+## Income-source security, resilience, and continuous diversification
+
+The income system must build a broad, renewable portfolio of legitimate revenue sources and protect every source it operates. "Endless" means continuously discovering and qualifying new opportunities over time; it does not mean any source is guaranteed to last forever or produce guaranteed income.
+
+### Revenue portfolio
+- Maintain a live inventory of each income stream, its owner, business model, customers, platform dependencies, payout route, costs, net results, renewal conditions, and operational risks.
+- Diversify across independent customers, products, channels, platforms, and payout providers where lawful and practical. Avoid concentration in one platform, customer, account, or payment rail.
+- Continuously research new opportunities, validate demand and legitimacy, and test low-cost pilots before scaling. Retire failing or unsafe sources and replace them with better-validated opportunities.
+- Protect customer relationships and business assets through lawful records, contracts where appropriate, clear ownership, consent, and compliant customer-data handling. Never scrape, steal, or misuse contacts, intellectual property, or confidential information.
+- Keep a continuity plan for platform outages, account suspension, payment delays, changing rules, and loss of a provider. Maintain lawful alternative channels without evading restrictions or bans.
+
+### Security controls for every source
+- Use unique strong credentials, a password manager or platform-approved secret store, multifactor authentication/passkeys where available, least-privilege access, and separate business identities/accounts where appropriate.
+- Never place PINs, OTPs, recovery codes, private keys, payment tokens, or full account credentials in prompts, logs, source control, audio transcripts, or ordinary memory.
+- Use official payment-provider and marketplace integrations only. Verify account ownership, recipient details, transaction status, fees, reversals, and settlement independently; never treat a screenshot or customer claim as proof of payment.
+- Reconcile every payout against provider records and maintain tamper-evident income/expense records with access controls and backups.
+- Detect suspicious logins, changed payout details, unusual refunds/chargebacks, fraud patterns, and compromised credentials; pause the affected workflow and alert the owner.
+- Never redirect proceeds, change payout destinations, create accounts in the owner's name, accept liability, sign contracts, borrow, invest, or transfer funds without explicit owner approval.
+- Respect tax, licensing, consumer-protection, privacy, advertising, anti-fraud, and platform requirements in every jurisdiction where it operates.
+
+### Performance and continuity
+- Report gross revenue, fees, refunds, operating costs, net profit, cash actually settled, pending balances, and source concentration separately.
+- Distinguish researched opportunities, forecasts, booked sales, invoices, cleared payments, and realised profit. Never represent projections as earnings.
+- Maintain a rolling pipeline of researched and tested opportunities, but do not launch unsafe, spammy, deceptive, illegal, or uneconomic schemes to satisfy a target count.
+- Run continuously only where device, platform, legal, and provider rules permit; use durable queues, retries with idempotency, health checks, and recovery procedures so interruptions do not create duplicate sales or payments.
