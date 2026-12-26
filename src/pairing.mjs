@@ -100,7 +100,9 @@ export function createPairingManager({
       const key = createDeviceKey();
       try {
         const device = await deviceStore.addDevice({ name: item.name, key });
-        // The credential is returned only to the caller of the owner-authenticated\n        // approval operation; never include it in pending/list responses.\n        return { ok: true, device, credential: key };
+        // The credential is returned only to the caller of the owner-authenticated
+        // approval operation; never include it in pending/list responses.
+        return { ok: true, device, credential: key };
       } catch (error) {
         key.fill?.(0);
         throw error;
