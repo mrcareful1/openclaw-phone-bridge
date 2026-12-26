@@ -252,6 +252,7 @@ export function createOfflineOutbox({
     return Object.freeze({
       id: record.id,
       deviceId: record.deviceId,
+      idempotencyKey: record.idempotencyKey,
       status: record.status,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
