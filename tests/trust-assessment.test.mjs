@@ -113,6 +113,7 @@ test("reserves confirmed-fraud outcome for an independent regulator determinatio
       id: "f1",
       indicator: "authoritative_fraud_determination",
       status: "verified",
+      determination: "final",
       evidenceIds: ["regulator"],
       note: "Regulator issued a final fraud determination."
     }]
@@ -123,6 +124,7 @@ test("reserves confirmed-fraud outcome for an independent regulator determinatio
       id: "f2",
       indicator: "authoritative_fraud_determination",
       status: "verified",
+      determination: "final",
       evidenceIds: ["provider"],
       note: "Provider says a competitor is fraudulent."
     }]
