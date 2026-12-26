@@ -234,4 +234,41 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
         )
     }
 
+    fun testRemoteRevocationMustBeConfirmedBeforeLocalCredentialDeletion() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("revoke-access", "Bearer", "revoke-refresh", 3600L, scopes) },
+            { "verified-subject" }
+        )
+
+        val refused = adapter.revokeWithProvider(metadata.connectorId, metadata.accountId) { access, refresh ->
+            assertEquals("revoke-access", access)
+            assertEquals("revoke-refresh", refresh)
+            false
+        }
+        assertFalse(refused)
+        assertNotNull(vault.get(metadata.connectorId, metadata.accountId))
+
+        val confirmed = adapter.revokeWithProvider(metadata.connectorId, metadata.accountId) { access, refresh ->
+            assertEquals("revoke-access", access)
+            assertEquals("revoke-refresh", refresh)
+            true
+        }
+        assertTrue(confirmed)
+        assertNull(vault.get(metadata.connectorId, metadata.accountId))
+    }
+
 }
