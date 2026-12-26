@@ -38,6 +38,14 @@ jobs:
           java-version: '21'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+      - name: Cache Gradle
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android-source/android/**/*.gradle*', 'android-source/android/gradle/libs.versions.toml') }}
+          restore-keys: gradle-
       - name: Verify the upstream-tested pinned OpenClaw version
         working-directory: android-source
         run: |
