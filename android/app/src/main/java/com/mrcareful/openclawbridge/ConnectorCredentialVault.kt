@@ -41,8 +41,12 @@ class ConnectorCredentialVault(
             validateId(accountId, "accountId")
             val credentialCopy = JSONObject(credential.toString())
             val credentialBytes = credentialCopy.toString().toByteArray(Charsets.UTF_8)
-            require(credentialBytes.isNotEmpty() && credentialBytes.size <= MAX_CREDENTIAL_BYTES) {
-                "Credential payload exceeds the vault size limit"
+            try {
+                require(credentialBytes.isNotEmpty() && credentialBytes.size <= MAX_CREDENTIAL_BYTES) {
+                    "Credential payload exceeds the vault size limit"
+                }
+            } finally {
+                credentialBytes.fill(0)
             }
             val now = clock()
             require(now > 0L) { "Vault clock returned an invalid timestamp" }
