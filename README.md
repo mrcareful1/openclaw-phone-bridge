@@ -249,7 +249,7 @@ The runtime accepts only trusted adapters shipped with the app; it is not an arb
 
 ## Offline assistant message queue
 
-The Android device client can explicitly queue a text-only chat request while the local Gateway is unavailable. The bridge persists it in an AES-256-GCM encrypted outbox using an HKDF-derived key separated from the device-vault key.
+The Android device client can explicitly queue a text-only chat request while the local Gateway is unavailable. The bridge persists it in an AES-256-GCM encrypted outbox using an HKDF-derived key separated from the device-vault key. It derives this separate key from the existing `BRIDGE_DEVICE_STORE_KEY`; no additional secret is required. The encrypted file lives under `BRIDGE_STATE_DIR` as `offline-outbox.enc`.
 
 - Queue submissions are device-HMAC authenticated, idempotency-key deduplicated, bounded to 64 KiB, limited per device and globally, and expire after 24 hours by default (maximum seven days).
 - A loopback-only worker waits for Gateway readiness, then dispatches queued requests sequentially. The worker forwards the idempotency key but does not assume the Gateway honors it.
