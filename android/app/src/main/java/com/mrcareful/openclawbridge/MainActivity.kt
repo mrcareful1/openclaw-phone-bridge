@@ -100,6 +100,8 @@ class MainActivity : Activity() {
 
         content.addView(heading("3. Owner approval console"))
         ownerTokenInput = field("Owner token (kept only in this screen's memory)")
+        ownerTokenInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         content.addView(ownerTokenInput)
         pendingRequests = TextView(this).apply {
             text = "Pending pairing requests will appear here."
