@@ -124,3 +124,8 @@ A no-install package inspection was run with AidanPark's own `tests/verify-openc
 - Review flags: `@openclaw/fs-safe` changed from 0.24.2 to 0.29.1; 63 dependency changes were reported; 27 new `/proc` path shapes and broader usage were reported; hard-coded path and hard-link call counts changed.
 
 This confirms that simply changing the OpenClaw version pin to 2026.12.21 would be unsafe. The Node version is compatible, but the Android-specific patch set is not. The fit script is intentionally conservative and its failure blocks a version bump until the patch set is reviewed and retested. No OpenClaw package was installed and no handset data was touched.
+
+
+### Previously published CI artifacts
+
+Earlier workflow runs published short-lived debug APK artifacts before the upload step was removed. Those historical artifacts may remain downloadable until their GitHub retention expiry (the checked artifacts were due to expire 2027-01-02). They are obsolete OpenClaw 2026.10.2 builds and must not be installed or treated as supported releases. The current workflow no longer publishes APK artifacts.
