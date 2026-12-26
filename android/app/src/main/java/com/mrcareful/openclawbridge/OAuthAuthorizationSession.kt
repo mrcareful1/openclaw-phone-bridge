@@ -16,6 +16,15 @@ class OAuthAuthorizationSession(
     private val launchAuthorizationUrl: (String) -> Unit,
     private val worker: Executor
 ) {
+    @Volatile private var activeState: String? = null
+
+    fun cancel(): Boolean {
+        val state = activeState ?: return false
+        activeState = null
+        OAuthCallbackRouter.cancel(state)
+        return transactions.cancel(state)
+    }
+
     fun begin(
         connectorId: String,
         authorizationEndpoint: String,
@@ -35,7 +44,8 @@ class OAuthAuthorizationSession(
             authorizationEndpoint, redirectUri, clientId, requestedScopes, allowedScopes
         )
         val registration = try {
-            OAuthCallbackRouter.register(redirectUri, request.state) { callbackUrl ->
+            OAuthCallbackRouter.register(redirectUri, request.state, request.expiresAt) { callbackUrl ->
+                activeState = null
                 try {
                     worker.execute {
                         runCatching {
@@ -54,10 +64,12 @@ class OAuthAuthorizationSession(
             throw failure
         }
 
+        activeState = request.state
         try {
             launchAuthorizationUrl(request.authorizationUrl)
         } catch (failure: Throwable) {
             registration.close()
+            activeState = null
             transactions.cancel(request.state)
             throw failure
         }
