@@ -64,17 +64,20 @@ class EncryptedConnectorAuditJournal(
             val iv = Base64.decode(envelope.getString("iv"), Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
             require(iv.size == GCM_IV_BYTES && ciphertext.size in 16..MAX_AUDIT_BYTES)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            cipher.updateAAD(AAD)
-            val plaintext = cipher.doFinal(ciphertext)
             try {
-                require(plaintext.size <= MAX_AUDIT_BYTES)
-                val array = JSONArray(String(plaintext, StandardCharsets.UTF_8))
-                require(array.length() <= maxEvents)
-                return (0 until array.length()).map { parseEvent(array.getJSONObject(it)) }.toMutableList()
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+                cipher.updateAAD(AAD)
+                val plaintext = cipher.doFinal(ciphertext)
+                try {
+                    require(plaintext.size <= MAX_AUDIT_BYTES)
+                    val array = JSONArray(String(plaintext, StandardCharsets.UTF_8))
+                    require(array.length() <= maxEvents)
+                    return (0 until array.length()).map { parseEvent(array.getJSONObject(it)) }.toMutableList()
+                } finally {
+                    plaintext.fill(0)
+                }
             } finally {
-                plaintext.fill(0)
                 ciphertext.fill(0)
                 iv.fill(0)
             }
@@ -87,8 +90,8 @@ class EncryptedConnectorAuditJournal(
         val plaintext = JSONArray().apply {
             events.forEach { put(eventJson(it)) }
         }.toString().toByteArray(StandardCharsets.UTF_8)
-        require(plaintext.size <= MAX_AUDIT_BYTES) { "Connector audit journal exceeded its size limit" }
         try {
+            require(plaintext.size <= MAX_AUDIT_BYTES) { "Connector audit journal exceeded its size limit" }
             val key = getOrCreateKey()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key)
@@ -180,7 +183,7 @@ class EncryptedConnectorAuditJournal(
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         private const val GCM_IV_BYTES = 12
-        private const val MAX_AUDIT_BYTES = 512 * 1024
+        private const val MAX_AUDIT_BYTES = 1024 * 1024
         private const val DEFAULT_MAX_EVENTS = 1_000
         private const val MAX_EVENTS = 5_000
         private val AAD = "openclaw-connector-audit-v1".toByteArray(StandardCharsets.UTF_8)
