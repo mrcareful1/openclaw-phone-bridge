@@ -31,7 +31,8 @@ test("requires an explicit trusted owner approval before device registration", a
     requestId: request.requestId, pairingCode: request.pairingCode
   });
   assert.deepEqual(result, {
-    ok: true, device: { id: "device-1", name: "Owner phone", status: "active" }
+    ok: true, device: { id: "device-1", name: "Owner phone", status: "active" },
+    credential: result.credential
   });
   assert.equal(f.approvals.length, 1);
   assert.equal(f.added.length, 1);
