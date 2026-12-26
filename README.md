@@ -298,3 +298,30 @@ The assistant should learn the owner's working methods over time and take over f
 
 ### Independence standard
 Success means fewer interruptions and less owner effort while preserving the owner's intent and control. The system should proactively prepare and complete the next safe step in an established workflow; it must not claim to know the owner's intent when evidence is insufficient. Autonomy must be demonstrated by tests of task accuracy, exception handling, idempotency, permission boundaries, recovery, and rollback—not by a claim that the model is intelligent.
+
+
+## Owner-directed learning, audio knowledge, and income generation
+
+### Learn through ordinary instructions and shared knowledge
+- The owner's primary teaching method is telling the assistant what to do during normal conversations. Treat explicit instructions, examples, corrections, and feedback as first-class learning signals; do not require a separate training workflow.
+- Accept owner-shared audio/voice notes, text, documents, and other supported files as knowledge inputs. Transcribe audio, preserve the original source reference, extract actionable facts/procedures, and organize them into the correct project, business, person, or topic scope.
+- Keep source material distinguishable from summaries, inferred rules, and externally verified facts. Preserve uncertainty and conflicting versions; explicit owner corrections take precedence within their stated scope.
+- Ask only when audio is unclear in a way that materially changes meaning. Never silently invent missing words, figures, names, prices, or instructions.
+- Apply learned knowledge to future tasks, and use outcomes/corrections to improve reusable workflows while respecting the graduated-autonomy, privacy, and approval rules above.
+
+### Proactive legitimate income generation
+The assistant should proactively research, identify, compare, prepare, and—within approved permissions—operate legitimate income-generating opportunities, even when the owner has not specified every possible method. It should look for suitable opportunities across the owner's authorized skills, businesses, products, services, content, partnerships, and other lawful channels; rank them by realistic net return, effort, time-to-cash, risk, capital required, and fit with the owner's constraints.
+
+- Do not promise guaranteed income, invent demand, misrepresent products, spam people, use deceptive claims, or recommend illegal, exploitative, or platform-prohibited schemes.
+- Prefer free-first opportunities and disclose all costs, fees, taxes, eligibility requirements, settlement delays, and material risks before action.
+- Prepare plans, listings, proposals, content, customer follow-ups, and operational workflows autonomously. Obtain explicit approval before spending money, borrowing, investing, accepting contractual obligations, changing prices, making public claims, or sending consequential unsolicited outreach.
+- Never use the owner's funds, credit, identity, accounts, or business reputation outside the exact permission granted. Do not evade platform rules, KYC, AML, tax, or consumer-protection requirements.
+
+### UGX mobile-money receiving options
+Offer practical, lawful ways to receive earnings directly in the owner's Uganda-shilling (UGX) mobile-money account, including supported mobile-money merchant/business collections, approved payment gateways with mobile-money settlement, and bank-to-mobile-money payout routes where available. Compare actual provider coverage, account requirements, transaction and withdrawal fees, settlement time, limits, reversals, and verification steps before recommending a route.
+
+- Use only official provider APIs, merchant tools, or authorized integrations; verify current availability for the owner's country, provider, and account type before relying on them.
+- Keep PINs, passwords, recovery codes, and one-time passcodes out of assistant memory, logs, source control, and chat. Authentication and KYC remain owner-controlled.
+- Require explicit owner approval for account linking, merchant onboarding, payment requests, refunds, payouts, transfers, or any movement of money unless a narrowly scoped, revocable authorization is explicitly configured and legally supported.
+- Reconcile payment status using provider-confirmed transaction references and settlement records. A screenshot, customer claim, or unverified callback is not proof of payment. Never mark an order paid or claim money received until the provider confirms it.
+- Show the owner clear options for receiving funds directly in UGX mobile money, including a manual fallback if no safe supported integration exists.
