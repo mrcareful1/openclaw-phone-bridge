@@ -41,13 +41,14 @@ class MainActivity : Activity() {
                 isSingleLine = singleLine
                 if (!singleLine) minLines = 3
             }
-        fun action(label: String, task: () -> String) {
+        fun action(label: String, capture: () -> String = { "" }, task: (String) -> String) {
             content.addView(Button(this).apply {
                 text = label
                 setOnClickListener {
+                    val captured = capture()
                     setBusy(true)
                     worker.execute {
-                        val result = runCatching(task).fold(
+                        val result = runCatching { task(captured) }.fold(
                             onSuccess = { it },
                             onFailure = { "Error: ${it.message ?: it.javaClass.simpleName}" }
                         )
@@ -83,8 +84,12 @@ class MainActivity : Activity() {
         codeInput = field("Eight-digit pairing code")
         content.addView(requestIdInput)
         content.addView(codeInput)
-        action("Claim approved pairing") {
-            api.claimPairing(requestIdInput.text.toString().trim(), codeInput.text.toString().trim())
+        action("Claim approved pairing", capture = {
+            requestIdInput.text.toString().trim() + "\\n" + codeInput.text.toString().trim()
+        }) { values ->
+            val parts = values.split("\\n", limit = 2)
+            require(parts.size == 2) { "Enter the request ID and pairing code." }
+            api.claimPairing(parts[0], parts[1])
             "Pairing credential saved in Android Keystore."
         }
 
@@ -95,8 +100,8 @@ class MainActivity : Activity() {
         content.addView(heading("Send a message"))
         messageInput = field("Message to OpenClaw", singleLine = false)
         content.addView(messageInput)
-        action("Send message") {
-            api.chat(messageInput.text.toString())
+        action("Send message", capture = { messageInput.text.toString() }) { message ->
+            api.chat(message)
         }
         content.addView(Button(this).apply {
             text = "Clear this device's pairing"
