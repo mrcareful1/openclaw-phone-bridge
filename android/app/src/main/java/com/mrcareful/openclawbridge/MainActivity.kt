@@ -160,7 +160,6 @@ class MainActivity : Activity() {
         queueIdInput = field("Queued message ID (optional)")
         content.addView(queueIdInput)
         action("Queue message for later", capture = { messageInput.text.toString() }) { captured ->
-            require(captured.isNotBlank()) { "Enter a message to queue." }
             val message = pendingQueueMessage ?: captured
             require(message.isNotBlank()) { "Enter a message to queue." }
             if (pendingQueueKey == null) {
