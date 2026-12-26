@@ -57,7 +57,6 @@ export function validateGatewayEndpoint(input) {
     transport: url.protocol === "wss:" ? "secure-websocket" : "private-network-websocket",
     access: url.protocol === "ws:" && !["localhost", "127.0.0.1", "::1"].includes(url.hostname.toLowerCase())
       ? "limited"
-      : "gateway-policy",
-    secretMaterialIncluded: false
+      : "gateway-policy"
   };
 }
