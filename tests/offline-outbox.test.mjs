@@ -170,3 +170,29 @@ test("validates device identity, idempotency keys and bounded payloads", async t
     /64 KiB/
   );
 });
+test("concurrent duplicate submissions serialize to one durable queue item", async t => {
+  const f = await fixture();
+  t.after(async () => { await f.outbox.close(); await rm(f.directory, { recursive: true, force: true }); });
+  const results = await Promise.all(Array.from({ length: 12 }, () =>
+    f.outbox.enqueue({ deviceId, idempotencyKey, payload })
+  ));
+  assert.equal(new Set(results.map(item => item.id)).size, 1);
+  assert.equal(results.filter(item => item.duplicate).length, 11);
+  assert.equal((await f.outbox.list({ deviceId })).length, 1);
+});
+
+test("terminal records retain idempotency history before safe pruning", async t => {
+  const f = await fixture({ defaultTtlMs: 60_000 });
+  t.after(async () => { await f.outbox.close(); await rm(f.directory, { recursive: true, force: true }); });
+  const queued = await f.outbox.enqueue({ deviceId, idempotencyKey, payload, nowMs: 1_000 });
+  const claim = await f.outbox.claimNext({ nowMs: 2_000 });
+  await f.outbox.markDelivered({
+    id: claim.id, claimToken: claim.claimToken, response: { ok: true }, nowMs: 3_000
+  });
+  const beforeRetention = queued.expiresAt + 7 * 24 * 60 * 60 * 1000 - 1;
+  assert.equal(await f.outbox.purgeTerminal({ beforeMs: beforeRetention }), 0);
+  const afterRetention = beforeRetention + 1;
+  assert.equal(await f.outbox.purgeTerminal({ beforeMs: afterRetention }), 1);
+  assert.equal(await f.outbox.get({ id: queued.id, deviceId }), null);
+});
+
