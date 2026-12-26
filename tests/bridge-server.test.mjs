@@ -140,3 +140,39 @@ test("device revocation requires owner authentication", async t => {
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { ok: true });
 });
+
+test("reports Gateway readiness only after a successful /readyz probe", async t => {
+  const gateway = createHttpServer((request, response) => {
+    if (request.url === "/readyz") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ ready: true }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => gateway.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => gateway.close(resolve)));
+
+  const gatewayPort = gateway.address().port;
+  const pairingManager = {
+    requestPairing() { return {}; },
+    approvePairing() { return { ok: false }; }
+  };
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice() { return null; },
+      async listDevices() { return []; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager,
+    ownerToken,
+    gatewayUrl: `http://127.0.0.1:${gatewayPort}`,
+    gatewayToken: "test-gateway-token-long-enough"
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+
+  const response = await fetch(`http://127.0.0.1:${address.port}/healthz`);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).gateway, "ready");
+});
