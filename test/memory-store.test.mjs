@@ -113,6 +113,27 @@ test("wrong key and tampering fail closed", async t => {
   await assert.rejects(f.store.get({ scope: "owner" }), /authentication failed/);
 });
 
+
+test("isolates project memories and never leaks them into owner scope", async t => {
+  const f = await fixture(t);
+  const a = await f.store.put(candidate({ scope: "project", subjectId: "openclaw", key: "deployment", value: "Research only" }));
+  const b = await f.store.put(candidate({ scope: "project", subjectId: "mr-careful-ai", key: "deployment", value: "Separate project" }));
+  await f.store.approve({ id: a.id, approvedBy: "owner" });
+  await f.store.approve({ id: b.id, approvedBy: "owner" });
+  assert.equal((await f.store.get({ scope: "project", subjectId: "openclaw" }))[0].value, "Research only");
+  assert.equal((await f.store.get({ scope: "project", subjectId: "mr-careful-ai" }))[0].value, "Separate project");
+  assert.equal((await f.store.get({ scope: "owner" })).length, 0);
+});
+
+test("disputed facts are excluded from trusted retrieval", async t => {
+  const f = await fixture(t);
+  const item = await f.store.put(candidate());
+  await f.store.approve({ id: item.id, approvedBy: "owner" });
+  assert.equal(await f.store.markDisputed({ id: item.id }), true);
+  assert.equal((await f.store.get({ scope: "owner" })).length, 0);
+  assert.equal((await f.store.get({ scope: "owner", includeNonApproved: true }))[0].status, "disputed");
+});
+
 test("serializes concurrent writes without losing records", async t => {
   const f = await fixture(t);
   await Promise.all(Array.from({ length: 12 }, (_, i) =>
