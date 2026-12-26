@@ -177,20 +177,21 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
             "sample-provider",
             callback,
             request.state,
-            { OAuthPkceTransactions.TokenResponse("first-access", "Bearer", "first-refresh", 3600L, scopes) },
+            { OAuthPkceTransactions.TokenResponse("first-access", "Bearer", "first-refresh", 3600L, scopes, 7200L) },
             { "verified-stable-subject" }
         )
 
         adapter.refreshAndStore(metadata.connectorId, metadata.accountId) { refreshToken ->
             assertEquals("first-refresh", refreshToken)
             OAuthPkceTransactions.TokenResponse(
-                "rotated-access", "Bearer", "rotated-refresh", 1800L, scopes
+                "rotated-access", "Bearer", "rotated-refresh", 1800L, scopes, 3600L
             )
         }
 
         val stored = vault.get(metadata.connectorId, metadata.accountId)!!
         assertEquals("rotated-access", stored.getString("access_token"))
         assertEquals("rotated-refresh", stored.getString("refresh_token"))
+        assertTrue(stored.getLong("refresh_expires_at") > System.currentTimeMillis())
         assertEquals(metadata.accountId, stored.getString("provider_account_ref"))
         assertEquals(scopes, (0 until stored.getJSONArray("granted_scopes").length())
             .map { stored.getJSONArray("granted_scopes").getString(it) })
