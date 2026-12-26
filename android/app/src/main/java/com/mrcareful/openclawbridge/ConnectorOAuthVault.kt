@@ -69,6 +69,25 @@ class ConnectorOAuthVault(
         return vault.put(connectorId, accountId, updated)
     }
 
+    /**
+     * Revoke remotely first, then erase the local encrypted record. A failed or
+     * unconfirmed provider revocation leaves the local credential available for
+     * retry; callers must not report revocation as complete in that case.
+     */
+    fun revokeWithProvider(
+        connectorId: String,
+        accountId: String,
+        revokeProviderGrant: (String, String?) -> Boolean
+    ): Boolean {
+        val credential = vault.get(connectorId, accountId) ?: return false
+        val accessToken = credential.optString("access_token")
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Stored connector credential has no access token")
+        val refreshToken = credential.optString("refresh_token").takeIf { it.isNotBlank() }
+        if (!revokeProviderGrant(accessToken, refreshToken)) return false
+        return vault.revoke(connectorId, accountId)
+    }
+
     fun completeAndStore(
         connectorId: String,
         callbackUrl: String,
