@@ -65,7 +65,7 @@ class ConnectorCredentialVaultTest {
 
         assertEquals(first.createdAt, second.createdAt)
         assertEquals(2000L, second.updatedAt)
-        assertEquals("new", timedVault.get("drive", "owner").getString("token"))
+        assertEquals("new", timedVault.get("drive", "owner")!!.getString("token"))
         timedVault.clearAll()
     }
 
