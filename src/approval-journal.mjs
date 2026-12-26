@@ -94,8 +94,8 @@ async function readVerified(path) {
     throw error;
   }
   if (!content) return [];
-  if (!content.endsWith("\\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
-  const lines = content.trimEnd().split("\\n");
+  if (!content.endsWith("\n")) throw new Error("Approval journal has an incomplete final record; refusing to continue.");
+  const lines = content.trimEnd().split("\n");
   const events = [];
   let previousHash = "0".repeat(64);
   for (let index = 0; index < lines.length; index += 1) {
@@ -118,13 +118,13 @@ async function appendVerified(path, events, event) {
   let lastHash = "0".repeat(64);
   if (events.length) {
     const content = await readFile(path, "utf8");
-    lastHash = JSON.parse(content.trimEnd().split("\\n").at(-1)).hash;
+    lastHash = JSON.parse(content.trimEnd().split("\n").at(-1)).hash;
   }
   const sequence = events.length + 1;
   const record = { sequence, previousHash: lastHash, event, hash: hashEvent({ sequence, previousHash: lastHash, event }) };
   const handle = await open(path, "a", 0o600);
   try {
-    await handle.writeFile(`${JSON.stringify(record)}\\n`, "utf8");
+    await handle.writeFile(`${JSON.stringify(record)}\n`, "utf8");
     await handle.sync();
   } finally {
     await handle.close();
