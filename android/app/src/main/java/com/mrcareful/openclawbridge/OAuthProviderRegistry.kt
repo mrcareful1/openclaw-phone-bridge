@@ -14,6 +14,7 @@ interface OAuthProviderAdapter {
     val providerId: String
     val displayName: String
     val authorizationEndpoint: String
+    val tokenEndpoint: String
     val clientId: String
     val requestedScopes: List<String>
     val allowedScopes: Set<String>
@@ -49,6 +50,11 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             require(endpoint.scheme.equals("https", true) && endpoint.host != null &&
                 endpoint.rawUserInfo == null && endpoint.rawFragment == null) {
                 "OAuth provider authorization endpoint must be HTTPS without user information or fragment"
+            }
+            val tokenEndpoint = URI(adapter.tokenEndpoint)
+            require(tokenEndpoint.scheme.equals("https", true) && tokenEndpoint.host != null &&
+                tokenEndpoint.rawUserInfo == null && tokenEndpoint.rawFragment == null) {
+                "OAuth provider token endpoint must be HTTPS without user information or fragment"
             }
             require(adapter.clientId.isNotBlank() && adapter.clientId.length <= 512 &&
                 !adapter.clientId.any(Char::isWhitespace)) {
@@ -86,6 +92,7 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
         override val providerId = source.providerId
         override val displayName = source.displayName
         override val authorizationEndpoint = source.authorizationEndpoint
+        override val tokenEndpoint = source.tokenEndpoint
         override val clientId = source.clientId
         override val requestedScopes: List<String> =
             Collections.unmodifiableList(ArrayList(source.requestedScopes))
