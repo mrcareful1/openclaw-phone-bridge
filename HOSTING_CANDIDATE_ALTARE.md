@@ -111,3 +111,10 @@ Current documentation checked:
 - OpenClaw Docker: https://docs.openclaw.ai/install/docker
 - OpenClaw Docker storage and networking: https://docs.openclaw.ai/install/docker/networking-and-storage
 - OpenClaw network exposure: https://docs.openclaw.ai/gateway/security/network-exposure
+
+
+## Stable image version candidate checked 2026-12-26
+
+The official OpenClaw GitHub Releases feed currently lists `v2026.12.21` as the newest non-prerelease release. The newer `v2026.12.24-beta.1` entry is explicitly marked prerelease and is not the deployment candidate. If the owner completes the Altare account gate, inspect the official image `ghcr.io/openclaw/openclaw:2026.12.21` in Altare's Docker image checker, confirm a `linux/amd64` manifest, record the returned immutable digest, and deploy that digest rather than `latest`. This is a version candidate only: the registry manifest, digest, image runtime user, and platform compatibility have not yet been checked, and no image has been deployed.
+
+Official release feed: https://github.com/openclaw/openclaw/releases
