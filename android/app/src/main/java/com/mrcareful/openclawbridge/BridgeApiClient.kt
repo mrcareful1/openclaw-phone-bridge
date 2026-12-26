@@ -67,14 +67,24 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         return result.optString("gateway", "unknown")
     }
 
-    fun chat(message: String): String {
-        require(message.isNotBlank() && message.length <= 8000)
+    fun chat(message: String): String = chat(listOf("user" to message))
+
+    fun chat(messages: List<Pair<String, String>>): String {
+        require(messages.isNotEmpty() && messages.size <= 40) { "Conversation is empty or too long" }
+        var totalCharacters = 0
+        val payloadMessages = org.json.JSONArray()
+        messages.forEach { (role, content) ->
+            require(role == "user" || role == "assistant") { "Unsupported conversation role" }
+            require(content.isNotBlank() && content.length <= 8000) { "Invalid message content" }
+            totalCharacters += content.length
+            require(totalCharacters <= 32000) { "Conversation is too long; clear it and start again" }
+            payloadMessages.put(JSONObject().put("role", role).put("content", content))
+        }
         val saved = store.load() ?: error("This phone is not paired")
         val body = JSONObject()
             .put("model", "openclaw/default")
-            .put("messages", org.json.JSONArray().put(
-                JSONObject().put("role", "user").put("content", message)
-            )).toString().toByteArray(Charsets.UTF_8)
+            .put("messages", payloadMessages)
+            .toString().toByteArray(Charsets.UTF_8)
         val result = signedRequest("POST", "/v1/chat/completions", body, saved)
         return result.optJSONArray("choices")?.optJSONObject(0)
             ?.optJSONObject("message")?.optString("content")
