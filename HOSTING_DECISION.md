@@ -32,6 +32,8 @@ The connected Vercel team reports the Hobby plan and currently links only the se
 | Google Cloud Run | Monthly request allowance; scales to zero | Scale-to-zero is not an always-running Gateway. New-customer credits are temporary and require a billing account; not accepted as a no-payment-method solution. |
 | DigitalOcean App Platform | Free tier for static sites | Container compute is paid. |
 | Vercel Hobby | Free frontend/serverless plan | Serverless functions are not a durable, continuously running Node Gateway host. |
+| Cloudflare Containers | Container compute included with the USD 5/month Workers Paid plan | Not zero-cost; instances can sleep, and the included compute allowance is limited. |
+| Koyeb free instance | Free instance | Automatically scales to zero after one hour idle; its WebSocket wake connection is limited to a few minutes. |
 | Railway current workspace | USD 5 trial credit | Trial credit is finite, not a permanent free tier. No service is currently deployed. |
 | GitHub Actions | Repository CI allowance | Jobs are bounded CI tasks, not a persistent Gateway daemon. |
 
@@ -39,6 +41,8 @@ Official references:
 - Render free Docker services and limits: https://render.com/hosting/docker
 - Google Cloud Run scale-to-zero and request allowance: https://cloud.google.com/run
 - DigitalOcean App Platform free-tier scope: https://www.digitalocean.com/pricing/app-platform
+- Cloudflare Containers pricing and paid-plan requirement: https://developers.cloudflare.com/containers/platform/pricing/
+- Koyeb free-instance scale-to-zero behavior: https://www.koyeb.com/docs/run-and-scale/scale-to-zero
 - OpenClaw Android companion requirements: https://docs.openclaw.ai/platforms/android
 
 ## Decision
