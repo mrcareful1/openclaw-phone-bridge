@@ -202,7 +202,7 @@ Set these secrets outside the repository before starting it:
 
 Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
 
-**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and the one-time credential claim are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The local browser owner console is available at `/owner`. The server can optionally forward non-streaming chat requests to a Gateway on loopback when configured, but it does not implement TLS/remote transport, a native Android UI, or multiple-process coordination. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
+**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and the one-time credential claim are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The local browser owner console is available at `/owner`. The server can optionally forward non-streaming chat requests to a Gateway on loopback when configured. It does not implement TLS/remote transport or multiple-process coordination. A separate native Android UI now exists, but still requires handset-level validation. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
 
 ## Optional OpenClaw chat forwarding
 
@@ -236,7 +236,7 @@ The claim endpoint is intentionally unauthenticated beyond possession of the hig
 - Sends the device ID, timestamp, nonce, and signature headers.
 - Clears the stored credential on request.
 
-The client requires an injected `credentialStore` implementing `getCredential`, `setCredential`, and `deleteCredential`. This must be backed by Android Keystore or another platform-protected secret store. **Do not implement it with localStorage, sessionStorage, IndexedDB, preferences, or a plaintext file.** No insecure fallback is provided. The repository contains the adapter contract and an integration test using an in-memory test store; it does not yet include a native Android application or a production Keystore adapter.
+The browser/WebView client requires an injected `credentialStore` implementing `getCredential`, `setCredential`, and `deleteCredential`. This must be backed by Android Keystore or another platform-protected secret store. **Do not implement it with localStorage, sessionStorage, IndexedDB, preferences, or a plaintext file.** No insecure fallback is provided. The separate native Android app now includes an Android Keystore-backed credential adapter in `android/`; the browser/WebView adapter remains a contract plus an in-memory integration-test implementation.
 
 Because the current bridge binds only to loopback, the client must run on the same Android device (or another process with access to that device's loopback interface). A remote device cannot reach this listener. Remote pairing requires a separately designed TLS transport and must not be enabled by changing the bind address alone.
 
