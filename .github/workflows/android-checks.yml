@@ -31,6 +31,8 @@ jobs:
         run: gradle -p android :app:assembleDebug
       - name: Compile Android instrumentation tests
         run: gradle -p android :app:assembleDebugAndroidTest
+      - name: Run native OAuth and Android unit tests
+        run: gradle -p android :app:testDebugUnitTest
       - name: Run Android Keystore instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
