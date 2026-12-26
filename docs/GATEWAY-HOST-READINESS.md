@@ -70,13 +70,25 @@ The following public free tiers were checked against the requirements above. Non
 | Koyeb | Its free instance scales to zero after one hour, cannot use volumes or worker services, and account verification requires a card. | Reject. |
 | alwaysdata | Free signup needs no card, but its terms prohibit generic programs running 24/7 without user interaction. | Reject for a Gateway daemon. |
 | IBM Cloud | Free/Lite services exist, but new account verification requires a credit card. | Reject under the no-card rule. |
+| GratisVPS | Advertises a no-card KVM VPS with 2 vCPU, 2 GB RAM, 40 GB NVMe and 5 TB/month for one year. Its terms say free servers have no uptime or support guarantee, use shared hardware/network, are deleted with all data at term end, and are not backed up. The 2 GB RAM meets OpenClaw's published recommendation, but the one-year cap and lack of SLA make it staging-only. | Best current no-card candidate for a disposable test, not approved for durable business use. Requires owner account setup and a backup plan before any deployment. |
+| VPSFree.io | Its free offering is a 192 MB LXC/NAT VPS for 10 days at a time, renewed through sponsor ads; terms provide no uptime guarantee/support and permanently delete data after expiry plus a 3-day grace period. | Reject: below OpenClaw's 1 GB minimum and too short-lived. |
 | Simafri Free VPS | No card and always-on Linux are advertised, but it requires an owned, DNS-verified domain and permanent homepage attribution; it also prohibits proxies, VPNs, and traffic relays. Its 0.5 vCPU / 512 MB RAM / 5 GB disk limits are not yet validated for OpenClaw. The prohibited network patterns conflict with the documented secure remote-access options, so it is not approved without a clearly compliant connection design and provider terms review. | Do not apply or deploy yet. |
 
 These checks are provider-plan facts, not evidence that an account has been created or that a service is available in the owner's region. Recheck official terms before any future selection. No account, payment method, resource, or deployment was created during this review.
 
+## Additional runtime gates
+
+OpenClaw's current published minimum is 1 vCPU, 1 GB RAM and about 500 MB free disk; 2 GB RAM or more is recommended. Its model provider must also be configured before an agent can answer messages. The current OpenClaw setup intentionally skipped provider configuration, and this project must not introduce paid API usage or assume an existing subscription grants external API access. No model provider has been selected or authorized.
+
+For a one-year test host, the 2 GB GratisVPS offer is technically large enough for a small Gateway using the prebuilt npm installation, but it is not a durable production home. Before any deployment, require owner-approved account access, SSH-key-only administration, firewall hardening, private authenticated Gateway access, and an independent encrypted backup plan. Do not place real customer conversations or business credentials on a no-SLA trial host.
+
 ## Official references
 
 - [Simafri Free VPS offer and conditions](https://www.simafri.com/en/free-vps/)
+- [GratisVPS free plan](https://gratisvps.net/)
+- [GratisVPS terms of service](https://gratisvps.net/terms.html)
+- [VPSFree.io terms](https://vpsfree.io/terms)
+- [OpenClaw minimum requirements and provider guidance](https://docs.openclaw.ai/help/faq-first-run/providers-and-hosting)
 - [OpenClaw Android companion requirements](https://docs.openclaw.ai/platforms/android)
 - [OpenClaw Linux server and VPS guidance](https://docs.openclaw.ai/vps)
 - [OpenClaw Docker installation](https://docs.openclaw.ai/docker)
