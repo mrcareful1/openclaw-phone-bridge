@@ -38,6 +38,9 @@ class OAuthHttpsTransport(
                 it.equals("client_assertion_type", true)
         }) { "Public Android OAuth clients must not send client secrets or private-key assertions" }
         require(parameters.values.all { it.length <= MAX_FORM_VALUE_LENGTH })
+        require(parameters.entries.sumOf { it.key.length + it.value.length } <= MAX_REQUEST_BYTES) {
+            "OAuth request exceeded the size limit"
+        }
         val body = parameters.entries.joinToString("&") { (key, value) ->
             "${encode(key)}=${encode(value)}"
         }.toByteArray(StandardCharsets.UTF_8)
@@ -75,6 +78,8 @@ class OAuthHttpsTransport(
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Pragma", "no-cache")
+            connection.setRequestProperty("Cookie", "")
+            connection.setRequestProperty("Accept-Encoding", "identity")
             authorization?.let { connection.setRequestProperty("Authorization", it) }
             if (body != null) {
                 connection.doOutput = true
@@ -98,17 +103,21 @@ class OAuthHttpsTransport(
                 "OAuth provider returned an unexpected content type"
             }
             val bytes = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(output.size() + count <= maxResponseBytes) {
-                        "OAuth provider response exceeded the size limit"
+                val output = WipingByteArrayOutputStream()
+                try {
+                    val buffer = ByteArray(4096)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size() + count <= maxResponseBytes) {
+                            "OAuth provider response exceeded the size limit"
+                        }
+                        output.write(buffer, 0, count)
                     }
-                    output.write(buffer, 0, count)
+                    output.toByteArray()
+                } finally {
+                    output.wipe()
                 }
-                output.toByteArray()
             }
             return try {
                 JSONObject(String(bytes, StandardCharsets.UTF_8))
@@ -117,6 +126,13 @@ class OAuthHttpsTransport(
             }
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+        fun wipe() {
+            buf.fill(0)
+            reset()
         }
     }
 
