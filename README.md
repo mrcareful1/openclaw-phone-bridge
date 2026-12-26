@@ -217,6 +217,21 @@ To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The
 The bridge does not enable the Gateway endpoint or change OpenClaw configuration automatically. Confirm the Gateway is configured with token authentication and that the Chat Completions endpoint is enabled before setting the bridge token. Never set a public Gateway URL or expose either service to the internet.
 
 
+## Android connector OAuth and encrypted credential foundation
+
+The Android companion contains a provider-neutral OAuth 2.0 Authorization Code + PKCE foundation and a separate connector credential vault:
+
+- OAuth authorization requests use a cryptographically random state and PKCE S256 verifier/challenge. Pending verifiers remain in process memory and are never written to preferences or ordinary files.
+- Browser authorization URLs must use HTTPS. The app callback is fixed to `openclawbridge://oauth/callback`; the callback router checks the exact endpoint, active state, expiry, duplicate query parameters, and one-time consumption before handing the callback to the provider adapter.
+- Pending callbacks expire within the transaction lifetime, are explicitly cancellable, and cannot be replayed. If Android kills the process, the in-memory verifier is lost and the owner must restart authorization rather than recovering an unprotected verifier.
+- A trusted provider registry is the only supported selection path for provider adapters. Provider IDs must be unique; endpoints must be HTTPS; requested scopes must be within the adapter's declared allowlist. Registry metadata is snapshotted so later mutation of source scope lists cannot silently broaden a request.
+- Provider adapters are responsible for using official token endpoints and verifying account identity against the provider's official identity source. Only after token and identity validation can the grant be written to the connector vault.
+- Connector tokens are stored separately from bridge-pairing credentials, encrypted with AES-256-GCM using a dedicated Android Keystore key. Connector and account IDs are bound into authenticated additional data.
+
+**Not yet connected:** no concrete provider adapter or OAuth client is configured, no external account has been linked, and no real token or password has been used. Browser callback handling and the provider registry are foundations, not a working third-party connector. Provider-specific token exchange, identity verification, refresh/revocation, owner-facing consent screens, and a real-device account-linking test remain future work. Do not describe a provider as connected until its official flow, least-privilege scopes, vault persistence, revocation, and real-device behavior have been verified.
+
+The custom app callback scheme can be claimed by another Android app, so PKCE is mandatory and protects the authorization code from being exchanged by an interceptor that lacks the verifier. A future provider integration should use the provider's recommended native-app redirect mechanism when it offers a stronger app-identity binding.
+
 ## Owner console and one-time device credential handoff
 
 Open `http://127.0.0.1:18790/owner` on the same device as the bridge. Enter the owner bearer token and load pending requests. The console shows device names and expiry, and provides explicit Approve and Reject controls. The token is held only in the page's memory; it is not written to browser storage.
