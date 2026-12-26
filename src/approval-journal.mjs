@@ -107,13 +107,6 @@ export function createApprovalJournal({ filePath, clock = Date.now } = {}) {
     return readVerified(path);
   }
 
-  async function append(event) {
-    return withLock(path, async () => {
-      const events = await load();
-      return appendVerified(path, events, event);
-    });
-  }
-
   return Object.freeze({
     async issue({
       ownerId, accountId, connectorId, connectorVersion, actionId, input,
