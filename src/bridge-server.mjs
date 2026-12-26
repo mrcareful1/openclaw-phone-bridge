@@ -47,8 +47,8 @@ function parseJson(buffer) {
 }
 
 /**
- * Loopback-only bridge control API. This is not a public listener and does not
- * forward messages to OpenClaw yet. Keep ownerToken out of source control.
+ * Loopback-only bridge control API and optional local OpenClaw chat forwarder.
+ * Keep ownerToken and gatewayToken out of source control.
  */
 export function createBridgeServer({
   deviceStore,
@@ -157,7 +157,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "GET" && url.pathname === "/healthz") {
-        return json(response, 200, { ok: true, service: "openclaw-phone-bridge", gateway: "not_connected" });
+        return json(response, 200, { ok: true, service: "openclaw-phone-bridge", gateway: gatewayEndpoint ? "configured" : "not_connected" });
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
