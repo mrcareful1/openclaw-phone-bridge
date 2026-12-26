@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { verifyRequestDurable } from "./durable-request-auth.mjs";
 import { OWNER_UI_HTML } from "./owner-ui.mjs";
 
@@ -15,6 +15,10 @@ function json(response, status, value) {
     "x-content-type-options": "nosniff"
   });
   response.end(body);
+}
+
+function conversationUser(deviceId) {
+  return `phone-bridge:${createHash("sha256").update(deviceId, "utf8").digest("hex")}`;
 }
 
 function tokenMatches(supplied, expected) {
@@ -140,7 +144,7 @@ export function createBridgeServer({
     return Buffer.byteLength(JSON.stringify(payload)) <= MAX_BODY_BYTES;
   }
 
-  async function forwardChat(body, response) {
+  async function forwardChat(body, response, deviceId) {
     if (!gatewayEndpoint) return json(response, 503, { error: "gateway_not_configured" });
     const payload = parseJson(body);
     if (!Array.isArray(payload.messages) || payload.messages.length < 1 ||
@@ -149,6 +153,8 @@ export function createBridgeServer({
       return json(response, 400, { error: "invalid_chat_request" });
     }
     payload.model = "openclaw/default";
+    // Bind Gateway conversation identity to the authenticated device, never client input.
+    payload.user = conversationUser(deviceId);
     let upstream;
     try {
       upstream = await fetch(new URL("/v1/chat/completions", gatewayEndpoint), {
@@ -319,7 +325,7 @@ export function createBridgeServer({
               typeof body.idempotencyKey !== "string" || !validOfflineChatPayload(body.payload)) {
             return json(response, 400, { error: "invalid_offline_chat_request" });
           }
-          const payload = { ...body.payload, model: "openclaw/default" };
+          const payload = { ...body.payload, model: "openclaw/default", user: conversationUser(device.id) };
           let queued;
           try {
             queued = await offlineOutbox.enqueue({
@@ -360,7 +366,7 @@ export function createBridgeServer({
           return json(response, 200, { ok: true, gateway: await gatewayReadiness() });
         }
         if (request.method === "POST" && url.pathname === "/v1/chat/completions") {
-          return forwardChat(rawBody, response);
+          return forwardChat(rawBody, response, device.id);
         }
       }
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
+import { createHash } from "node:crypto";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 import { createDeviceKey, signRequest } from "../src/request-auth.mjs";
 
@@ -48,6 +49,7 @@ test("forwards only authenticated non-streaming default-agent chat to loopback G
 
   const body = JSON.stringify({
     model: "openclaw/default",
+    user: "attacker-selected-session",
     messages: [{ role: "user", content: "hello" }]
   });
   const timestamp = Date.now();
@@ -71,7 +73,11 @@ test("forwards only authenticated non-streaming default-agent chat to loopback G
   assert.deepEqual(captured, {
     url: "/v1/chat/completions",
     authorization: "Bearer gateway-token-that-is-never-forwarded-to-device",
-    payload: { model: "openclaw/default", messages: [{ role: "user", content: "hello" }] }
+    payload: {
+      model: "openclaw/default",
+      user: `phone-bridge:${createHash("sha256").update(device.id, "utf8").digest("hex")}`,
+      messages: [{ role: "user", content: "hello" }]
+    }
   });
 });
 
