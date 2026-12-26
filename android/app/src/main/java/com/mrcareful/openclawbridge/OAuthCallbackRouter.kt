@@ -13,16 +13,25 @@ import java.security.MessageDigest
  * must be restarted rather than attempting to recover an unprotected verifier.
  */
 object OAuthCallbackRouter {
+    private const val MAX_TRANSACTION_TTL_MILLIS = 900_000L
     private data class Active(
         val redirect: URI,
         val expectedState: String,
+        val expiresAt: Long,
+        val clock: () -> Long,
         val handler: (String) -> Unit
     )
 
     private var active: Active? = null
 
     @Synchronized
-    fun register(redirectUri: String, expectedState: String, handler: (String) -> Unit): AutoCloseable {
+    fun register(
+        redirectUri: String,
+        expectedState: String,
+        expiresAt: Long,
+        clock: () -> Long = { System.currentTimeMillis() },
+        handler: (String) -> Unit
+    ): AutoCloseable {
         val redirect = URI(redirectUri)
         require(redirect.scheme.equals("openclawbridge", true) &&
             redirect.rawAuthority == "oauth" &&
@@ -31,9 +40,14 @@ object OAuthCallbackRouter {
             redirect.rawUserInfo == null) {
             "OAuth callback must use the app-owned openclawbridge://oauth/callback URI"
         }
+        val now = clock()
+        require(expiresAt > now && expiresAt - now <= MAX_TRANSACTION_TTL_MILLIS) {
+            "OAuth callback expiry is invalid"
+        }
+        if (active?.let { it.expiresAt <= it.clock() } == true) active = null
         check(active == null) { "An OAuth callback is already pending" }
         require(expectedState.isNotBlank() && expectedState.length <= 256) { "OAuth state is invalid" }
-        val registration = Active(redirect, expectedState, handler)
+        val registration = Active(redirect, expectedState, expiresAt, clock, handler)
         active = registration
         return AutoCloseable {
             synchronized(this) {
@@ -47,6 +61,10 @@ object OAuthCallbackRouter {
         val callback = runCatching { URI(callbackUrl) }.getOrNull() ?: return false
         val registration = synchronized(this) {
             val current = active ?: return false
+            if (current.expiresAt <= current.clock()) {
+                active = null
+                return false
+            }
             if (!sameEndpoint(callback, current.redirect) ||
                 callback.rawFragment != null || callback.rawUserInfo != null) return false
             val parameters = parseQuery(callback.rawQuery ?: return false) ?: return false
@@ -66,6 +84,13 @@ object OAuthCallbackRouter {
             current
         }
         registration.handler(callbackUrl)
+        return true
+    }
+
+    @Synchronized
+    fun cancel(expectedState: String): Boolean {
+        if (active?.expectedState != expectedState) return false
+        active = null
         return true
     }
 
