@@ -238,12 +238,13 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
 
   const body = JSON.stringify({
     idempotencyKey: "i".repeat(43),
-    payload: { messages: [{ role: "user", content: "hello offline" }] }
+    payload: { user: "phone-bridge:device-session", messages: [{ role: "user", content: "hello offline" }] }
   });
   const accepted = await signedRequest("POST", "/v1/offline/outbox", body);
   assert.equal(accepted.status, 202);
   assert.equal(enqueueArgs.deviceId, "device-1");
   assert.equal(enqueueArgs.payload.model, "openclaw/default");
+  assert.equal(enqueueArgs.payload.user, "phone-bridge:device-session");
   assert.equal(enqueueArgs.payload.messages[0].content, "hello offline");
 
   const list = await signedRequest("GET", "/v1/offline/outbox");
@@ -322,4 +323,30 @@ test("offline outbox rejects unsafe payloads and unauthenticated callers", async
     body
   });
   assert.equal(rejected.status, 400);
+
+  const invalidSessionBody = JSON.stringify({
+    idempotencyKey: "j".repeat(43),
+    payload: {
+      user: "x".repeat(129),
+      messages: [{ role: "user", content: "offline" }]
+    }
+  });
+  const sessionTimestamp = Date.now();
+  const sessionNonce = randomBytes(24).toString("base64url");
+  const sessionSignature = signRequest({
+    key, method: "POST", path: "/v1/offline/outbox",
+    timestamp: sessionTimestamp, nonce: sessionNonce, body: invalidSessionBody
+  });
+  const invalidSession = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-bridge-device": "device-1",
+      "x-bridge-timestamp": String(sessionTimestamp),
+      "x-bridge-nonce": sessionNonce,
+      "x-bridge-signature": sessionSignature
+    },
+    body: invalidSessionBody
+  });
+  assert.equal(invalidSession.status, 400);
 });

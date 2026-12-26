@@ -4,6 +4,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -104,6 +105,7 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         val saved = store.load() ?: error("This phone is not paired")
         val body = JSONObject()
             .put("model", "openclaw/default")
+            .put("user", conversationUser(saved.deviceId))
             .put("messages", org.json.JSONArray().put(
                 JSONObject().put("role", "user").put("content", message)
             )).toString().toByteArray(Charsets.UTF_8)
@@ -119,6 +121,7 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         val saved = store.load() ?: error("This phone is not paired")
         val payload = JSONObject()
             .put("model", "openclaw/default")
+            .put("user", conversationUser(saved.deviceId))
             .put("messages", JSONArray().put(
                 JSONObject().put("role", "user").put("content", message)
             ))
@@ -162,6 +165,17 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         val saved = store.load() ?: error("This phone is not paired")
         return signedRequest("DELETE", "/v1/offline/outbox/$id", ByteArray(0), saved)
             .optBoolean("ok")
+    }
+
+    /** Stable per-device Gateway session key without exposing the bridge device ID. */
+    private fun conversationUser(deviceId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(deviceId.toByteArray(Charsets.UTF_8))
+        return try {
+            "phone-bridge:" + digest.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        } finally {
+            digest.fill(0)
+        }
     }
 
     private fun postPublic(path: String, payload: JSONObject): JSONObject {
