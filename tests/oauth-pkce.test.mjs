@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createOAuthPkceFlow } from "../src/oauth-pkce.mjs";
 
-function setup(t, options = {}) {
+function setup(options = {}) {
   let now = 1_800_000_000_000;
   const flow = createOAuthPkceFlow({ clock: () => now, ...options });
   const begin = flow.begin({
@@ -13,7 +13,6 @@ function setup(t, options = {}) {
     allowedScopes: ["profile.read", "mail.read", "mail.send"]
   });
   const url = new URL(begin.authorizationUrl);
-  t.assert?.(true);
   return { flow, begin, url, setNow: value => { now = value; } };
 }
 function callback(url, state, extra = {}) {
@@ -24,7 +23,7 @@ function callback(url, state, extra = {}) {
 }
 
 test("builds an authorization-code request with PKCE S256 and exact redirect", t => {
-  const { begin, url, flow } = setup(t);
+  const { begin, url, flow } = setup();
   assert.equal(url.searchParams.get("response_type"), "code");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.match(url.searchParams.get("code_challenge"), /^[A-Za-z0-9_-]{43}$/u);
