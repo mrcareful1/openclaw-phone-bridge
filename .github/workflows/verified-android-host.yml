@@ -1,0 +1,73 @@
+name: Verify and build Android-hosted OpenClaw
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-gateway-host-hardening]
+    paths:
+      - .github/workflows/verified-android-host.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout bridge workspace
+        uses: actions/checkout@v4
+      - name: Checkout reviewed Android host source
+        uses: actions/checkout@v4
+        with:
+          repository: aidanpark/openclaw-android
+          ref: aa454a22d9bac29106adbd19bc8638c0e7dd86c3
+          path: android-source
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Check current OpenClaw source compatibility
+        working-directory: android-source
+        run: bash tests/verify-openclaw-fit.sh 2026.12.18 2026.10.2
+      - name: Run Android syscall and Gateway smoke tests
+        working-directory: android-source
+        run: bash tests/verify-openclaw-smoke.sh 2026.12.18 --baseline 2026.10.2
+      - name: Pin the tested OpenClaw version into the Android app
+        working-directory: android-source
+        run: |
+          set -euo pipefail
+          for file in platforms/openclaw/config.env post-setup.sh android/app/src/main/assets/post-setup.sh; do
+            test "$(grep -c '^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$' "$file")" -eq 1
+            sed -i 's/^PLATFORM_NPM_PACKAGE_VERSION="2026.10.2"$/PLATFORM_NPM_PACKAGE_VERSION="2026.12.18"/' "$file"
+            grep -q '^PLATFORM_NPM_PACKAGE_VERSION="2026.12.18"$' "$file"
+          done
+          sed -i 's/versionCode = 17/versionCode = 18/; s/versionName = "0.5.1"/versionName = "0.5.2"/' android/app/build.gradle.kts
+      - name: Install WebView UI dependencies
+        working-directory: android-source/android/www
+        run: npm ci
+      - name: Build standalone Android Gateway APK
+        working-directory: android-source/android
+        run: ./gradlew assembleDebug
+      - name: Verify APK permissions and checksum
+        working-directory: android-source
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          apkanalyzer manifest permissions "$APK"
+          sha256sum "$APK"
+      - name: Publish test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openclaw-android-gateway-2026.12.18
+          path: android-source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
