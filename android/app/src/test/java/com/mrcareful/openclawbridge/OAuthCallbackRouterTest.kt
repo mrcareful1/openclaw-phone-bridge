@@ -38,7 +38,7 @@ class OAuthCallbackRouterTest {
     @Test fun registrationCanBeCancelledAndOnlyOneFlowCanOwnCallback() {
         val registration = OAuthCallbackRouter.register(redirect, "s", expiry) {}
         try {
-            OAuthCallbackRouter.register(redirect, "s") {}
+            OAuthCallbackRouter.register(redirect, "s", expiry) {}
             fail("A second flow must not replace the first")
         } catch (_: IllegalStateException) {}
         registration.close()
