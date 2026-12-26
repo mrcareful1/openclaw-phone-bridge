@@ -329,6 +329,9 @@ class ConnectorRuntime(
     }
 
     private fun consumeRateLimit(key: String, maximum: Int) {
+        if (!rateWindows.containsKey(key) && rateWindows.size >= MAX_RATE_BUCKETS) {
+            throw ConnectorExecutionException("Connector rate limiter is at capacity")
+        }
         val window = rateWindows.computeIfAbsent(key) { ArrayDeque() }
         synchronized(window) {
             val now = monotonicNanos()
@@ -370,6 +373,7 @@ class ConnectorRuntime(
         private const val MAX_CONNECTORS = 64
         private const val MAX_OPERATIONS = 64
         private const val MAX_SCOPES = 100
+        private const val MAX_RATE_BUCKETS = 4_096
         private const val MAX_CALLS_PER_MINUTE = 120
         private const val MAX_TIMEOUT_MILLIS = 30_000
         private const val MAX_RESULT_BYTES = 256 * 1024
