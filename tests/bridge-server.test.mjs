@@ -6,6 +6,7 @@ import { createBridgeServer } from "../src/bridge-server.mjs";
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
 function setup(maxBodyBytes = 64 * 1024) {
   const pending = new Map();
+  const approvedRequests = new Map();
   let approved = false;
   const devices = [];
   const pairingManager = {
@@ -19,12 +20,13 @@ function setup(maxBodyBytes = 64 * 1024) {
       const item = pending.get(requestId);
       if (!item || !approved) return { ok: false, reason: "owner_denied" };
       pending.delete(requestId);
+      approvedRequests.set(requestId, item);
       return { ok: true, device: { id: "device-1", name: item.name } };
     },
     claimCredential({ requestId, pairingCode }) {
-      const item = pending.get(requestId);
+      const item = approvedRequests.get(requestId);
       if (!item || pairingCode !== item.pairingCode) return { ok: false, reason: "invalid" };
-      pending.delete(requestId);
+      approvedRequests.delete(requestId);
       return { ok: true, device: { id: "device-1", name: item.name }, credential: "one-time-secret" };
     },
     rejectPairing({ requestId }) { return pending.delete(requestId); }
