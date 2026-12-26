@@ -13,6 +13,7 @@ class OAuthProviderRegistryTest {
         override val providerId = id
         override val displayName = "Sample Provider"
         override val authorizationEndpoint = endpoint
+        override val tokenEndpoint = "https://identity.example.test/token"
         override val clientId = "public-client-id"
         override val requestedScopes = requested
         override val allowedScopes = allowed
