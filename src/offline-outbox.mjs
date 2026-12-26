@@ -341,10 +341,11 @@ export function createOfflineOutbox({
       });
     },
 
-    get({ id, deviceId }) {
+    get({ id, deviceId, nowMs = clock() }) {
       return serial(async () => {
         if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         const records = await load();
+        if (expireRecords(records, nowMs)) await save(records);
         const record = records.find(item => item.id === id && item.deviceId === deviceId);
         if (!record) return null;
         return Object.freeze({ ...metadata(record), payload: record.payload ? JSON.parse(JSON.stringify(record.payload)) : null,
@@ -458,7 +459,9 @@ export function createOfflineOutbox({
 
     cancel({ id, deviceId, nowMs = clock() }) {
       return serial(async () => {
+        if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new TypeError("Outbox clock is invalid.");
         const records = await load();
+        if (expireRecords(records, nowMs)) await save(records);
         const record = records.find(item => item.id === id && item.deviceId === deviceId);
         if (!record || record.status !== "queued") return false;
         record.status = "cancelled";
