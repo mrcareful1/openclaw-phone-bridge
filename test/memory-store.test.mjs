@@ -50,9 +50,12 @@ test("requires stable contact identity", async t => {
   await assert.rejects(f.store.put(candidate({ scope: "contact" })), /stable contact subjectId/);
 });
 
-test("rejects approval of inferred or unverified memories", async t => {
+test("inferred or unverified memories cannot bypass the owner approval gate", async t => {
   const f = await fixture(t);
-  await assert.rejects(f.store.put(candidate({ evidence: "inferred", status: "approved", approvedBy: "owner" })), /cannot be approved/);
+  await assert.rejects(
+    f.store.put(candidate({ evidence: "inferred", status: "approved" })),
+    /must enter as candidates/
+  );
 });
 
 test("candidate is not returned by default and requires owner approval", async t => {
