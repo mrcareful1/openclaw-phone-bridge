@@ -4,7 +4,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
-function setup() {
+function setup(maxBodyBytes = 64 * 1024) {
   const pending = new Map();
   let approved = false;
   const devices = [];
@@ -31,7 +31,8 @@ function setup() {
     },
     replayStore: { async claimNonce() { return { ok: true }; } },
     pairingManager,
-    ownerToken
+    ownerToken,
+    maxBodyBytes
   });
   return { bridge, setApproved: value => { approved = value; } };
 }
@@ -89,7 +90,7 @@ test("pairing requires owner-authenticated approval and returns credential only 
 });
 
 test("rejects oversized and malformed JSON bodies", async t => {
-  const { bridge } = setup();
+  const { bridge } = setup(8);
   const address = await bridge.listen();
   t.after(() => bridge.close());
   const base = `http://127.0.0.1:${address.port}`;
@@ -97,4 +98,8 @@ test("rejects oversized and malformed JSON bodies", async t => {
     method: "POST", body: "{"
   });
   assert.equal(malformed.status, 400);
+  const oversized = await fetch(`${base}/v1/pairing/request`, {
+    method: "POST", body: JSON.stringify({ name: "This body exceeds the configured test limit" })
+  });
+  assert.equal(oversized.status, 413);
 });
