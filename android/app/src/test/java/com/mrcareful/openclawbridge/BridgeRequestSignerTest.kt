@@ -26,6 +26,20 @@ class BridgeRequestSignerTest {
     }
 
     @Test
+    fun matchesNodeBridgeServerHmacVector() {
+        val signed = BridgeRequestSigner.signWithNonce(
+            credential = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            method = "POST",
+            path = "/v1/chat/completions",
+            timestampMs = 1_800_000_000_000,
+            body = """{"messages":[{"role":"user","content":"hello"}]}""".toByteArray(),
+            nonce = "AAAAAAAAAAAAAAAAAAAAAAAA"
+        )
+
+        assertEquals("0Emv_R1HgjBuGz4zoaDAAOX_Y7pnxZ2G4ED9Btcwoz4", signed.signature)
+    }
+
+    @Test
     fun generatesFreshNonceAndSignatureForEachRequest() {
         val args = arrayOf(
             credential,
