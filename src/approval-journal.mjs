@@ -73,9 +73,6 @@ async function readVerified(path) {
 }
 
 async function appendVerified(path, events, event) {
-  const previousHash = events.length
-    ? hashEvent({ sequence: events.length, previousHash: events.at(-1).__journalHash, event: events.at(-1) })
-    : "0".repeat(64);
   // Re-read the final record's verified hash so the chain is anchored to stored bytes.
   let lastHash = "0".repeat(64);
   if (events.length) {
@@ -136,7 +133,13 @@ export function createApprovalJournal({ filePath, clock = Date.now } = {}) {
         type: "issued", approvalId, ownerId, accountId, connectorId, connectorVersion,
         actionId, inputHash, issuedAt, expiresAt: issuedAt + ttlMs
       };
-      await append(event);
+      await withLock(path, async () => {
+        const events = await load();
+        if (events.some(existing => existing.approvalId === approvalId)) {
+          throw new Error("Approval ID has already been used.");
+        }
+        await appendVerified(path, events, event);
+      });
       return Object.freeze({
         approvalId, ownerId, accountId, connectorId, connectorVersion, actionId,
         inputHash, issuedAt, expiresAt: event.expiresAt
@@ -154,7 +157,7 @@ export function createApprovalJournal({ filePath, clock = Date.now } = {}) {
         if (events.some(event => event.approvalId === approvalId && event.type !== "issued")) {
           throw new Error("Approval has already been consumed or revoked.");
         }
-        if (clock() > issued.expiresAt) throw new Error("Approval has expired.");
+        if (clock() >= issued.expiresAt) throw new Error("Approval has expired.");
         const expected = { ownerId, accountId, connectorId, connectorVersion, actionId, inputHash };
         for (const key of Object.keys(expected)) {
           if (issued[key] !== expected[key]) throw new Error("Approval does not match this exact action context.");
