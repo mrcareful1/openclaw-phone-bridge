@@ -47,7 +47,7 @@ export function decideMessageAction({
   if (!["send", "correct"].includes(intent)) throw new TypeError("intent must be send or correct.");
   if (typeof allowSendAsCorrection !== "boolean") throw new TypeError("allowSendAsCorrection must be boolean.");
 
-  const idempotencyKey = hash([channelId, accountId, conversationId, content].join("\u0000"));
+  const idempotencyKey = hash(JSON.stringify([channelId, accountId, conversationId, content]));
 
   if (ownerPresence !== undefined && ownerPresence !== null) {
     if (!PRESENCE_STATES.has(ownerPresence.state) ||
@@ -118,6 +118,7 @@ export function decideMessageAction({
   }
 
   if (existingMessage && typeof existingMessage === "object") {
+    requireText(existingMessage.id, "existingMessage.id");
     const sameScope = existingMessage.accountId === accountId &&
       existingMessage.conversationId === conversationId;
     const sameContent = existingMessage.content === content;
