@@ -203,6 +203,18 @@ export function createBridgeServer({
         return json(response, result.ok ? 200 : 403, result);
       }
 
+      if (request.method === "POST" && url.pathname === "/v1/devices/revoke") {
+        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
+          return json(response, 401, { error: "owner_authentication_required" });
+        }
+        if (typeof deviceStore.revokeDevice !== "function") {
+          return json(response, 501, { error: "device_revocation_unavailable" });
+        }
+        const body = parseJson(rawBody);
+        const revoked = await deviceStore.revokeDevice(body.deviceId);
+        return json(response, revoked ? 200 : 404, { ok: revoked });
+      }
+
       if (request.method === "GET" && url.pathname === "/v1/devices") {
         if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
           return json(response, 401, { error: "owner_authentication_required" });
