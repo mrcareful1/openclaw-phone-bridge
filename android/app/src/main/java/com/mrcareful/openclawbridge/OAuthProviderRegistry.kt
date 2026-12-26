@@ -48,7 +48,8 @@ class OAuthProviderRegistry(adapters: Collection<OAuthProviderAdapter>) {
             }
             val endpoint = URI(adapter.authorizationEndpoint)
             require(endpoint.scheme.equals("https", true) && endpoint.host != null &&
-                endpoint.rawUserInfo == null && endpoint.rawFragment == null) {
+                endpoint.rawUserInfo == null && endpoint.rawFragment == null &&
+                endpoint.rawQuery == null) {
                 "OAuth provider authorization endpoint must be HTTPS without user information or fragment"
             }
             val tokenEndpoint = URI(adapter.tokenEndpoint)
