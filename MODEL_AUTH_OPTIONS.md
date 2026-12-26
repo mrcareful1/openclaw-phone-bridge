@@ -17,7 +17,7 @@ Current OpenClaw documentation describes two distinct account-based routes:
 1. **Codex OAuth** (`openai` provider, OAuth method): uses the models and allowance available to the owner's Codex account. OpenClaw supports a device-code sign-in suitable for a remote/headless Gateway. This is not the same as an OpenAI Platform API key. Quota and access depend on the account; do not infer eligibility or allowance from the fact that the owner can use ChatGPT.
 2. **Sign in with ChatGPT (SIWC)**: an eligible ChatGPT plan can authorize eligible Responses API requests through token sharing. It has plan usage limits and workspace policy constraints. It is distinct from Codex OAuth and is not a universal substitute for every model or tool.
 
-The OpenClaw documentation states that Codex OAuth usage limits are separate from ChatGPT website usage. Therefore, a successful ChatGPT login in the website does not prove that Codex OAuth has available quota. The exact account eligibility and quota must be verified in the provider's own sign-in and usage surfaces before selecting a default model.
+These are separate allowance paths: SIWC uses eligible ChatGPT plan usage and exposes an OpenClaw app-specific limit in ChatGPT Settings → Usage; Codex login uses the allowance and models available to the owner's Codex account, with its own quota reporting. A successful ChatGPT website login does not prove that either route is enabled for OpenClaw or has remaining quota. Verify the selected route's own authorization, quota and usage surface before selecting a default model.
 
 **Do not use an OpenAI Platform API key** for this zero-unapproved-cost deployment. Platform API requests are usage-billed.
 
@@ -50,7 +50,7 @@ The proposed Altare Always Free Docker host is being evaluated for the Gateway p
 
 1. Owner signs in interactively through the OpenClaw-supported device-code or browser flow.
 2. Confirm the provider and account/workspace identity shown on the authorization page.
-3. Confirm the account grants the intended OpenClaw usage and inspect the quota/usage surface.
+3. For SIWC, confirm token sharing is approved and inspect ChatGPT Settings → Usage for OpenClaw's app limit; for Codex OAuth, verify the Codex account's model access and quota reporting. Do not treat one route's quota display as evidence for the other.
 4. Confirm no Platform API key, billing project, card, trial credit, or paid fallback is configured.
 5. Run one minimal test prompt; inspect OpenClaw model status and provider quota.
 6. Confirm credentials persist through a Gateway restart without appearing in logs or repository files.
