@@ -18,11 +18,12 @@ The public Altare documentation has conflicting free-resource figures. Use the l
 ## 2. Image provenance and architecture gate
 
 - [ ] Use only the official OpenClaw image from `ghcr.io/openclaw/openclaw` (or its official Docker Hub mirror `openclaw/openclaw`).
-- [ ] Select a stable release tag; do not use an unofficial mirror or an unreviewed custom image.
+- [ ] Prefer the official `latest` tag, which follows stable releases, then record and deploy the immutable digest shown by Altare. `main` also follows stable releases; do not use prerelease tags or unofficial mirrors.
+- [ ] Do not use the `-browser` image unless a verified requirement needs Chromium; it adds unnecessary image size for the initial Gateway.
 - [ ] Confirm the selected image manifest includes `linux/amd64`, because Altare Docker Apps document amd64-only support.
 - [ ] Record and deploy the immutable image digest shown by the platform, not a mutable tag alone.
 - [ ] Review image size, exposed ports, and runtime user before creating the app.
-- [ ] Keep automatic image updates disabled. Any later upgrade requires owner review, a state backup, a stop-first upgrade, and post-upgrade checks.
+- [ ] Keep automatic image updates disabled. Set `OPENCLAW_NO_AUTO_UPDATE=1` and `CLAWHUB_DISABLE_TELEMETRY=1` to opt out of update telemetry and ClawHub reporting. Any later upgrade requires owner review, a state backup, a stop-first upgrade, and post-upgrade checks.
 
 Do not build OpenClaw from source on this free host. The official prebuilt image avoids the documented 6 GiB source-build requirement.
 
@@ -41,11 +42,11 @@ A non-loopback container bind may be needed for platform ingress. If configured,
 
 ## 4. Persistent state and secret gate
 
-OpenClaw's Docker documentation identifies its config/state directory as sensitive. Current OAuth access, refresh, and ID-token material can be stored in SQLite in that directory; a separate legacy auth-profile key directory does not encrypt current SQLite rows.
+OpenClaw's current hosting guidance identifies three host directories: `OPENCLAW_CONFIG_DIR` (default `~/.openclaw`), `OPENCLAW_WORKSPACE_DIR` (default `~/.openclaw/workspace`), and `OPENCLAW_AUTH_PROFILE_SECRET_DIR` (default `~/.openclaw-auth-profile-secrets`). OAuth tokens are stored as plaintext in the config directory, including current SQLite state. The separate auth-profile secret directory does not encrypt current SQLite rows. Protect all three directories and every backup as credentials.
 
-- [ ] Map the platform's persistent data folder to a writable directory for the full OpenClaw state/config tree.
-- [ ] Persist the agent workspace separately if it is outside that state tree.
-- [ ] Persist the auth-profile secret directory if the chosen configuration uses it.
+- [ ] Map the platform's persistent data folder to the full config directory (`OPENCLAW_CONFIG_DIR`), not just an individual SQLite file.
+- [ ] Persist the workspace directory (`OPENCLAW_WORKSPACE_DIR`) separately if it is outside the config directory.
+- [ ] Persist the auth-profile secret directory (`OPENCLAW_AUTH_PROFILE_SECRET_DIR`) when used; do not mistake it for encryption of config/state.
 - [ ] Confirm the container runtime user can write to the mounted directories without broadening permissions unnecessarily.
 - [ ] Keep SQLite databases and their parent directories on the provider's persistent local filesystem; do not put SQLite WAL state on NFS/SMB/CIFS or another network filesystem.
 - [ ] Keep one Gateway process/replica per state volume.
@@ -108,7 +109,9 @@ No production deployment, real account login, channel connection, paid resource,
 
 ## Official technical references
 
-- OpenClaw Docker: https://docs.openclaw.ai/install/docker
+- OpenClaw Docker image tags and deployment: https://docs.openclaw.ai/install/docker
+- OpenClaw Docker environment variables and telemetry controls: https://docs.openclaw.ai/install/docker/environment-variables
+- OpenClaw VM state directories and OAuth storage warning: https://docs.openclaw.ai/install/docker-vm-runtime
 - OpenClaw Docker storage and networking: https://docs.openclaw.ai/install/docker/networking-and-storage
 - OpenClaw Gateway network exposure: https://docs.openclaw.ai/gateway/security/network-exposure
 - Altare Docker Apps: https://docs.altare.gg/apps/docker
