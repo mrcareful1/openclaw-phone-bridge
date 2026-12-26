@@ -18,7 +18,10 @@ class MainActivity : Activity() {
     private lateinit var requestIdInput: EditText
     private lateinit var codeInput: EditText
     private lateinit var messageInput: EditText
+    private lateinit var queueIdInput: EditText
     private lateinit var ownerTokenInput: EditText
+    private var pendingQueueKey: String? = null
+    private var pendingQueueMessage: String? = null
     private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
     private lateinit var worker: ExecutorService
@@ -142,6 +145,66 @@ class MainActivity : Activity() {
         action("Send message", capture = { messageInput.text.toString() }) { message ->
             api.chat(message)
         }
+
+        content.addView(heading("Queue a message while the local Gateway is unavailable"))
+        queueIdInput = field("Queued message ID (optional)")
+        content.addView(queueIdInput)
+        action("Queue message for later", capture = { messageInput.text.toString() }) { captured ->
+            require(captured.isNotBlank()) { "Enter a message to queue." }
+            val message = pendingQueueMessage ?: captured
+            if (pendingQueueMessage != null && pendingQueueMessage != captured) {
+                error("A previous queue submission is unresolved. Refresh its status before changing the message.")
+            }
+            if (pendingQueueKey == null) {
+                pendingQueueMessage = message
+                pendingQueueKey = api.createQueueIdempotencyKey()
+            }
+            val receipt = api.queueChat(message, pendingQueueKey!!)
+            pendingQueueKey = null
+            pendingQueueMessage = null
+            runOnUiThread { queueIdInput.setText(receipt.id) }
+            "Queue status: ${receipt.status}.\nMessage stored securely for delivery when Gateway is ready.\nQueue ID: ${receipt.id}"
+        }
+        action("Refresh queue status", capture = { queueIdInput.text.toString().trim() }) { id ->
+            if (pendingQueueKey != null) {
+                val items = api.listQueued()
+                var match: org.json.JSONObject? = null
+                for (index in 0 until items.length()) {
+                    val candidate = items.optJSONObject(index) ?: continue
+                    if (candidate.optString("idempotencyKey") == pendingQueueKey) {
+                        match = candidate
+                        break
+                    }
+                }
+                if (match != null) {
+                    val foundId = match.optString("id")
+                    pendingQueueKey = null
+                    pendingQueueMessage = null
+                    runOnUiThread { queueIdInput.setText(foundId) }
+                    val item = api.getQueued(foundId)
+                    val answer = item.optJSONObject("response")
+                        ?.optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content")
+                    "Queue status: ${item.optString("status")}\n${answer.orEmpty()}"
+                } else {
+                    "No matching queue record is visible yet. Retry the same message to reuse its idempotency key."
+                }
+            } else if (id.isNotBlank()) {
+                val item = api.getQueued(id)
+                val answer = item.optJSONObject("response")
+                    ?.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content")
+                "Queue status: ${item.optString("status")}\n${answer.orEmpty()}"
+            } else {
+                "Queued items:\n${api.listQueued().toString(2)}"
+            }
+        }
+        action("Cancel queued message", capture = { queueIdInput.text.toString().trim() }) { id ->
+            require(id.isNotBlank()) { "Enter a queued message ID." }
+            if (api.cancelQueued(id)) "Queued message cancelled."
+            else "This message is no longer queued and cannot be cancelled."
+        }
+
         content.addView(Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
