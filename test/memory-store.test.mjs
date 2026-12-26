@@ -134,6 +134,19 @@ test("disputed facts are excluded from trusted retrieval", async t => {
   assert.equal((await f.store.get({ scope: "owner", includeNonApproved: true }))[0].status, "disputed");
 });
 
+
+test("cannot insert a memory directly in an approved or privileged state", async t => {
+  const f = await fixture(t);
+  await assert.rejects(
+    f.store.put(candidate({ status: "approved", approvedBy: "owner" })),
+    /must enter as candidates/
+  );
+  await assert.rejects(
+    f.store.put(candidate({ status: "deleted" })),
+    /must enter as candidates/
+  );
+});
+
 test("serializes concurrent writes without losing records", async t => {
   const f = await fixture(t);
   await Promise.all(Array.from({ length: 12 }, (_, i) =>
