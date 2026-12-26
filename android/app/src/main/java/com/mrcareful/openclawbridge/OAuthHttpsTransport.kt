@@ -33,10 +33,15 @@ class OAuthHttpsTransport(
     fun postForm(endpoint: String, parameters: Map<String, String>): JSONObject {
         require(parameters.isNotEmpty() && parameters.size <= 32)
         require(parameters.keys.all { it.matches(Regex("^[A-Za-z0-9_.-]{1,64}$")) })
+        require(parameters.keys.none {
+            it.equals("client_secret", true) || it.equals("client_assertion", true) ||
+                it.equals("client_assertion_type", true)
+        }) { "Public Android OAuth clients must not send client secrets or private-key assertions" }
         require(parameters.values.all { it.length <= MAX_FORM_VALUE_LENGTH })
         val body = parameters.entries.joinToString("&") { (key, value) ->
             "${encode(key)}=${encode(value)}"
         }.toByteArray(StandardCharsets.UTF_8)
+        require(body.size <= MAX_REQUEST_BYTES) { "OAuth request exceeded the size limit" }
         return request(endpoint, "POST", null, body)
     }
 
@@ -111,6 +116,7 @@ class OAuthHttpsTransport(
         private const val DEFAULT_CONNECT_TIMEOUT_MILLIS = 10_000
         private const val DEFAULT_READ_TIMEOUT_MILLIS = 15_000
         private const val MAX_RESPONSE_BYTES = 64 * 1024
+        private const val MAX_REQUEST_BYTES = 64 * 1024
         private const val MAX_FORM_VALUE_LENGTH = 16 * 1024
         private const val MAX_TOKEN_LENGTH = 16_384
 
