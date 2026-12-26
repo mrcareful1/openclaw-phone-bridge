@@ -57,17 +57,18 @@ test("a correct code cannot override owner denial", async () => {
   assert.equal(f.manager.listPending().length, 0);
 });
 
-test("rejects incorrect codes and consumes request after five attempts", async () => {
+test("rejects incorrect device claims and consumes approved credential after five attempts", async () => {
   const f = fixture();
   const request = f.manager.requestPairing({ name: "Phone" });
-  for (let i = 0; i < 4; i++) {
-    assert.deepEqual(await f.manager.approvePairing({
-      requestId: request.requestId
-    }), { ok: true, device: { id: "device-1", name: "Phone", status: "active" } });
-    break;
+  await f.manager.approvePairing({ requestId: request.requestId });
+  for (let i = 0; i < 5; i++) {
+    assert.deepEqual(f.manager.claimCredential({
+      requestId: request.requestId, pairingCode: "00000000"
+    }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
   }
-  assert.equal(f.manager.listPending().length, 0);
-  assert.equal(f.added.length, 0);
+  assert.deepEqual(f.manager.claimCredential({
+    requestId: request.requestId, pairingCode: request.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
 });
 
 test("expires requests after five minutes and does not accept them", async () => {
