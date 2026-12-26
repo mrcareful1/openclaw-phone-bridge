@@ -9,6 +9,9 @@ import { createOfflineOutboxWorker } from "../src/offline-outbox-worker.mjs";
 
 const required = ["BRIDGE_DEVICE_STORE_KEY", "BRIDGE_REPLAY_STORE_KEY", "BRIDGE_OWNER_TOKEN"];
 const missing = required.filter(name => !process.env[name]);
+let offlineOutbox;
+let outboxWorker;
+let bridge;
 if (missing.length) {
   process.stderr.write(`Missing required environment secrets: ${missing.join(", ")}\n`);
   process.exitCode = 1;
