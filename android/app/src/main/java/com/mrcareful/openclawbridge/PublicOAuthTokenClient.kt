@@ -69,7 +69,7 @@ class PublicOAuthTokenClient(
         )
     }
 
-    fun fetchVerifiedIdentityDocument(
+    fun fetchIdentityDocument(
         identityEndpoint: String,
         accessToken: String
     ): JSONObject = transport.getBearerJson(identityEndpoint, accessToken)
