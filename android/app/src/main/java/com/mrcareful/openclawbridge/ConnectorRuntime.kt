@@ -74,7 +74,7 @@ class ConnectorRuntime(
     adapters: Collection<ConnectorAdapter>,
     private val credentialLookup: (String, String) -> JSONObject?,
     private val auditSink: ConnectorAuditSink,
-    private val executor: ExecutorService = Executors.newCachedThreadPool(),
+    private val executor: ExecutorService = Executors.newFixedThreadPool(MAX_CONCURRENT_OPERATIONS),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val monotonicNanos: () -> Long = { System.nanoTime() }
 ) : AutoCloseable {
@@ -177,7 +177,10 @@ class ConnectorRuntime(
         val stored = credentialLookup(connectorId, accountId)
             ?: deny(connectorId, accountId, operationId, "No credential is stored for this connector account")
         val accessToken = stored.optString("access_token")
-            .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
+            .takeIf {
+                it.length in 1..MAX_TOKEN_LENGTH &&
+                    it.matches(Regex("^[A-Za-z0-9._~+/-]+=*$"))
+            }
             ?: deny(connectorId, accountId, operationId, "Connector access token is missing")
         if (!stored.optString("token_type").equals("Bearer", true)) {
             deny(connectorId, accountId, operationId, "Unsupported connector token type")
@@ -217,10 +220,19 @@ class ConnectorRuntime(
             .put("token_type", "Bearer")
             .put("granted_scopes", JSONArray(grantedScopes))
         val safeParameters = JSONObject(parameters.toString())
-        val future = executor.submit<JSONObject> {
-            registered.adapter.executeReadOnly(
-                operationId, accountId, safeCredential, safeParameters
-            )
+        val future = try {
+            executor.submit<JSONObject> {
+                registered.adapter.executeReadOnly(
+                    operationId, accountId, safeCredential, safeParameters
+                )
+            }
+        } catch (_: Exception) {
+            auditSink.record(ConnectorAuditEvent(
+                connectorId, auditAccountRef(accountId), operationId,
+                ConnectorAuditEvent.Status.FAILED, clock(),
+                (clock() - startedAt).coerceAtLeast(0L)
+            ))
+            throw ConnectorExecutionException("Connector executor is unavailable")
         }
 
         val result = try {
@@ -341,6 +353,7 @@ class ConnectorRuntime(
     }
 
     companion object {
+        private const val MAX_CONCURRENT_OPERATIONS = 4
         private const val MAX_CONNECTORS = 64
         private const val MAX_OPERATIONS = 64
         private const val MAX_SCOPES = 100
