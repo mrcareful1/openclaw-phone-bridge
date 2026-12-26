@@ -29,13 +29,15 @@ class OAuthCallbackRouterTest {
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&iss=a&iss=b"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&error=denied&state=s"))
-        assertFalse(called)
+        assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=forged"))
+        assertTrue(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s"))
+        assertTrue(called)
     }
 
     @Test fun registrationCanBeCancelledAndOnlyOneFlowCanOwnCallback() {
         val registration = OAuthCallbackRouter.register(redirect, "s") {}
         try {
-            OAuthCallbackRouter.register(redirect) {}
+            OAuthCallbackRouter.register(redirect, "s") {}
             fail("A second flow must not replace the first")
         } catch (_: IllegalStateException) {}
         registration.close()
