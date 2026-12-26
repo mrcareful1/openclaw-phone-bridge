@@ -271,6 +271,7 @@ class MainActivity : Activity() {
         actionButtons.add(clearPairingButton)
         content.addView(clearPairingButton)
         setContentView(ScrollView(this).apply { addView(content) })
+        restorePendingQueueOnLaunch()
         handleOAuthCallback(intent)
     }
 
@@ -289,6 +290,52 @@ class MainActivity : Activity() {
             "Authorization callback received. Secure verification is continuing."
         } else {
             "No active matching authorization. Start the connection again."
+        }
+    }
+
+    /**
+     * Recover server-side queue state after Android recreates or restarts the
+     * Activity. The bridge is authoritative: never assume an earlier queued
+     * message disappeared just because this process lost its in-memory key.
+     */
+    private fun restorePendingQueueOnLaunch() {
+        setBusy(true)
+        status.text = "Checking existing queued messages…"
+        worker.execute {
+            val result = runCatching {
+                val items = api.listQueued()
+                var candidate: org.json.JSONObject? = null
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val state = item.optString("status")
+                    val lastError = if (item.isNull("lastError")) "" else item.optString("lastError")
+                    val unresolved = state in setOf("queued", "processing", "unknown") ||
+                        (state == "expired" && lastError.isNotBlank())
+                    if (unresolved) {
+                        candidate = item
+                        break
+                    }
+                }
+                candidate?.let { api.getQueued(it.optString("id")) }
+            }
+            runOnUiThread {
+                val item = result.getOrNull()
+                if (item != null) {
+                    reconcilePendingQueue(item, "")
+                    status.text = if (pendingQueueUnknown) {
+                        "An earlier message has an uncertain delivery outcome. Check conversation history before resolving it; do not resend automatically."
+                    } else {
+                        "An earlier message is still queued or processing. Refresh its status before sending another message."
+                    }
+                } else {
+                    status.text = if (result.isFailure) {
+                        "Pair this phone and reconnect to the local bridge to check pending messages."
+                    } else {
+                        "No unresolved queued messages."
+                    }
+                }
+                setBusy(false)
+            }
         }
     }
 
