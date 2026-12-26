@@ -116,7 +116,7 @@ Earlier workflow runs published short-lived debug APK artifacts before the uploa
 
 A no-install package inspection was run with AidanPark's own `tests/verify-openclaw-fit.sh`, comparing OpenClaw 2026.12.21 against the pinned 2026.10.2 baseline and Node.js 24.21.0. The script downloads package tarballs for inspection only; it does not install or execute OpenClaw.
 
-<badge>Result: FAIL — not compatible with the current Android patch set</badge>
+**Result: FAIL — not compatible with the current Android patch set.**
 
 - Node.js engine check: PASS. OpenClaw 2026.12.21 declares `>=24.16.0 <25 || >=26.1.0`, which includes the pinned Node.js 24.21.0.
 - Android hard-link fallback patch check (G1): FAIL — `todo=4 already=4 problems=12`. The patch reports multiple `NOMATCH` cases, including Gateway PID-namespace code and native-copy fallback code.
