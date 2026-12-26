@@ -7,7 +7,7 @@ Implemented in `src/memory-store.mjs`:
 - AES-256-GCM authenticated encrypted snapshot persistence.
 - Strict scope partitioning for owner, contact, business, project, session, and system records.
 - Mandatory stable subject IDs for contact/business/project memories.
-- Explicit evidence classes and candidate-to-approved owner gate.
+- Explicit evidence classes and candidate-only creation; approval is a separate operation and must be called only after a trusted owner-authentication layer confirms approval.
 - Versioned corrections with scoped audit history.
 - Session expiry, sensitivity filtering, dispute marking, and content erasure.
 - Serialized writes within one process, exclusive temporary files, atomic rename, and restrictive file mode.
