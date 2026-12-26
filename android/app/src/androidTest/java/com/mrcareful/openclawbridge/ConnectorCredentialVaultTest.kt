@@ -282,6 +282,7 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
                 .put("access_token", "runtime-access-token")
                 .put("refresh_token", "runtime-refresh-token")
                 .put("token_type", "Bearer")
+                .put("provider_account_ref", accountId)
                 .put("granted_scopes", org.json.JSONArray(listOf("profile.read")))
                 .put("expires_at", System.currentTimeMillis() + 60_000L)
         )
