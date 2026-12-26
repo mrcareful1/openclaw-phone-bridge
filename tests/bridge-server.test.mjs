@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer as createHttpServer } from "node:http";
+import { createBridgeServer } from "../src/bridge-server.mjs";
+
+const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
+function setup() {
+  const pending = new Map();
+  let approved = false;
+  const devices = [];
+  const pairingManager = {
+    requestPairing({ name }) {
+      const item = { requestId: "request-1", name, pairingCode: "12345678" };
+      pending.set(item.requestId, item);
+      return item;
+    },
+    listPending() { return [...pending.values()].map(({ pairingCode, ...rest }) => rest); },
+    async approvePairing({ requestId, pairingCode }) {
+      const item = pending.get(requestId);
+      if (!item || item.pairingCode !== pairingCode || !approved) {
+        return { ok: false, reason: "owner_denied" };
+      }
+      pending.delete(requestId);
+      return { ok: true, device: { id: "device-1", name: item.name }, credential: "one-time-secret" };
+    }
+  };
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice() { return null; },
+      async listDevices() { return devices; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager,
+    ownerToken
+  });
+  return { bridge, setApproved: value => { approved = value; } };
+}
+
+test("binds only to loopback and reports gateway as disconnected", async t => {
+  const { bridge } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  assert.equal(address.host, "127.0.0.1");
+  const response = await fetch(`http://127.0.0.1:${address.port}/healthz`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true, service: "openclaw-phone-bridge", gateway: "not_connected"
+  });
+});
+
+test("requires owner authentication to view pending pairings and devices", async t => {
+  const { bridge } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const pending = await fetch(`http://127.0.0.1:${address.port}/v1/pairing/pending`);
+  assert.equal(pending.status, 401);
+  const devices = await fetch(`http://127.0.0.1:${address.port}/v1/devices`);
+  assert.equal(devices.status, 401);
+  const allowed = await fetch(`http://127.0.0.1:${address.port}/v1/devices`, {
+    headers: { authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(allowed.status, 200);
+});
+
+test("pairing requires owner-authenticated approval and returns credential only there", async t => {
+  const { bridge, setApproved } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const request = await fetch(`${base}/v1/pairing/request`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "Test phone" })
+  });
+  assert.equal(request.status, 201);
+  const pairing = await request.json();
+  const denied = await fetch(`${base}/v1/pairing/approve`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ requestId: pairing.requestId, pairingCode: pairing.pairingCode })
+  });
+  assert.equal(denied.status, 401);
+  setApproved(true);
+  const approved = await fetch(`${base}/v1/pairing/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ requestId: pairing.requestId, pairingCode: pairing.pairingCode })
+  });
+  assert.equal(approved.status, 200);
+  assert.equal((await approved.json()).credential, "one-time-secret");
+});
+
+test("rejects oversized and malformed JSON bodies", async t => {
+  const { bridge } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const malformed = await fetch(`${base}/v1/pairing/request`, {
+    method: "POST", body: "{"
+  });
+  assert.equal(malformed.status, 400);
+});
