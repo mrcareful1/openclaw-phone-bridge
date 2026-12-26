@@ -142,7 +142,7 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
 
   return Object.freeze({
     put({ scope, subjectId = null, key: memoryKey, value, evidence, status = "candidate",
-      sourceType, sourceRef, expiresAt = null, sensitivity = "normal", approvedBy = null }) {
+      sourceType, sourceRef, expiresAt = null, sensitivity = "normal" }) {
       return serial(async () => {
         validateScope(scope, subjectId);
         if (typeof memoryKey !== "string" || !memoryKey.trim() || memoryKey.length > 160) {
@@ -153,9 +153,6 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         }
         if (!EVIDENCE.has(evidence) || status !== "candidate") {
           throw new TypeError("New memories must enter as candidates; state changes use dedicated approval or review methods.");
-        }
-        if (["inferred", "unverified"].includes(evidence) && status === "approved") {
-          throw new Error("Inferred or unverified memories cannot be approved.");
         }
         if (typeof sourceType !== "string" || !sourceType.trim() ||
             typeof sourceRef !== "string" || !sourceRef.trim()) {
