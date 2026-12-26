@@ -38,7 +38,8 @@ class OAuthPkceTransactions(
         val tokenType: String,
         val refreshToken: String? = null,
         val expiresInSeconds: Long? = null,
-        val grantedScopes: List<String>? = null
+        val grantedScopes: List<String>? = null,
+        val refreshTokenExpiresInSeconds: Long? = null
     )
 
     data class VerifiedGrant(
@@ -47,7 +48,8 @@ class OAuthPkceTransactions(
         val accessToken: String,
         val refreshToken: String?,
         val expiresAt: Long?,
-        val grantedScopes: List<String>
+        val grantedScopes: List<String>,
+        val refreshExpiresAt: Long? = null
     )
 
     private data class Pending(
@@ -175,6 +177,10 @@ class OAuthPkceTransactions(
         require(token.expiresInSeconds == null || token.expiresInSeconds in 1L..31_536_000L) {
             "OAuth token expiry is invalid"
         }
+        require(token.refreshTokenExpiresInSeconds == null ||
+            (token.refreshToken != null && token.refreshTokenExpiresInSeconds in 1L..31_536_000L)) {
+            "OAuth refresh token expiry is invalid"
+        }
         val scopes = token.grantedScopes ?: transaction.requestedScopes
         require(scopes.distinct().size == scopes.size && scopes.all { it in transaction.requestedScopes }) {
             "Provider granted scopes outside the requested least-privilege set"
@@ -190,8 +196,15 @@ class OAuthPkceTransactions(
             .digest(subject.toByteArray(StandardCharsets.UTF_8))
         val accountId = providerId + ":" + accountDigest.take(16).joinToString("") { "%02x".format(it) }
         val expiresAt = token.expiresInSeconds?.let { now + it * 1000L }
-        return VerifiedGrant(providerId, accountId, token.accessToken, token.refreshToken, expiresAt, scopes.toList())
+        val refreshExpiresAt = token.refreshTokenExpiresInSeconds?.let { now + it * 1000L }
+        return VerifiedGrant(
+            providerId, accountId, token.accessToken, token.refreshToken,
+            expiresAt, scopes.toList(), refreshExpiresAt
+        )
     }
+
+    @Synchronized
+    fun cancel(state: String): Boolean = pending.remove(state) != null
 
     @Synchronized
     fun pendingCount(): Int = pending.size
@@ -237,13 +250,19 @@ class OAuthPkceTransactions(
             callback.rawPath == expected.rawPath
 
     private fun queryParameters(query: String): Map<String, List<String>> {
+        require(query.length <= MAX_QUERY_LENGTH) { "OAuth query is too large" }
         if (query.isEmpty()) return emptyMap()
         val result = linkedMapOf<String, MutableList<String>>()
         query.split("&").forEach { part ->
-            require(part.isNotEmpty()) { "OAuth query contains an empty parameter" }
+            require(part.isNotEmpty() && result.values.sumOf { it.size } < MAX_QUERY_PARAMETERS) {
+                "OAuth query has too many or empty parameters"
+            }
             val pieces = part.split("=", limit = 2)
             val key = decode(pieces[0])
             val value = if (pieces.size == 2) decode(pieces[1]) else ""
+            require(key.length in 1..MAX_QUERY_KEY_LENGTH && value.length <= MAX_QUERY_VALUE_LENGTH) {
+                "OAuth query parameter is too large"
+            }
             result.getOrPut(key) { mutableListOf() }.add(value)
         }
         return result
@@ -267,5 +286,9 @@ class OAuthPkceTransactions(
         private const val DEFAULT_TTL_MILLIS = 600_000L
         private const val MAX_TOKEN_LENGTH = 16_384
         private const val MAX_PENDING_TRANSACTIONS = 16
+        private const val MAX_QUERY_LENGTH = 8_192
+        private const val MAX_QUERY_PARAMETERS = 32
+        private const val MAX_QUERY_KEY_LENGTH = 128
+        private const val MAX_QUERY_VALUE_LENGTH = 4_096
     }
 }

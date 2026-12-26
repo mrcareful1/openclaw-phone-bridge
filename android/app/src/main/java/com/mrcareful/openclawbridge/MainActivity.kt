@@ -168,6 +168,8 @@ class MainActivity : Activity() {
 
     private fun handleOAuthCallback(callbackIntent: Intent?) {
         val callbackUrl = callbackIntent?.dataString ?: return
+        // Drop the one-time code/state from the Activity's retained launch Intent.
+        setIntent(Intent(this, MainActivity::class.java))
         val accepted = runCatching { OAuthCallbackRouter.dispatch(callbackUrl) }.getOrDefault(false)
         status.text = if (accepted) {
             "Authorization callback received. Secure verification is continuing."
