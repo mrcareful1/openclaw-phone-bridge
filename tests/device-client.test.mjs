@@ -102,6 +102,7 @@ test("device client completes owner-approved pairing and signs requests with Web
   assert.equal(queueList.items.length, 1);
   const queueItem = await client.getQueued(queued.id);
   assert.equal(queueItem.payload.messages[0].content, "Queue this until Gateway is online.");
+  assert.match(queueItem.payload.user, /^phone-bridge:[a-f0-9]{64}$/u);
   assert.deepEqual(await client.cancelQueued(queued.id), { ok: true });
 
   await client.clearCredential();
