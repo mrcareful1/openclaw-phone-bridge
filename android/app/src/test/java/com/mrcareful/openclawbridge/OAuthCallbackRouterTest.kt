@@ -13,7 +13,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun dispatchesOnlyToRegisteredExactRedirectAndConsumesOnce() {
         var received: String? = null
-        OAuthCallbackRouter.register(redirect) { received = it }
+        OAuthCallbackRouter.register(redirect, "opaque-state") { received = it }
         val callback = "$redirect?code=temporary-code&state=opaque-state"
         assertTrue(OAuthCallbackRouter.dispatch(callback))
         assertEquals(callback, received)
@@ -22,7 +22,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun rejectsWrongEndpointAndDuplicateOrMissingSecurityParameters() {
         var called = false
-        OAuthCallbackRouter.register(redirect) { called = true }
+        OAuthCallbackRouter.register(redirect, "s") { called = true }
         assertFalse(OAuthCallbackRouter.dispatch("openclawbridge://attacker/callback?code=x&state=s"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&state=s&state=s"))
         assertFalse(OAuthCallbackRouter.dispatch("$redirect?code=x&code=y&state=s"))
@@ -33,7 +33,7 @@ class OAuthCallbackRouterTest {
     }
 
     @Test fun registrationCanBeCancelledAndOnlyOneFlowCanOwnCallback() {
-        val registration = OAuthCallbackRouter.register(redirect) {}
+        val registration = OAuthCallbackRouter.register(redirect, "s") {}
         try {
             OAuthCallbackRouter.register(redirect) {}
             fail("A second flow must not replace the first")
@@ -44,7 +44,7 @@ class OAuthCallbackRouterTest {
 
     @Test fun rejectsUntrustedRedirectConfiguration() {
         try {
-            OAuthCallbackRouter.register("https://attacker.example/callback") {}
+            OAuthCallbackRouter.register("https://attacker.example/callback", "s") {}
             fail("Only the app-owned callback is accepted")
         } catch (_: IllegalArgumentException) {}
     }
