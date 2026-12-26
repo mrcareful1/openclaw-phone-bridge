@@ -1,6 +1,6 @@
 package com.mrcareful.openclawbridge
 
-import android.util.Base64
+import java.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Mac
@@ -37,10 +37,7 @@ object BridgeRequestSigner {
 
         val nonceBytes = ByteArray(18)
         random.nextBytes(nonceBytes)
-        val nonce = Base64.encodeToString(
-            nonceBytes,
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
+        val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes)
         return signWithNonce(credential, method, path, timestampMs, body, nonce)
     }
 
@@ -59,10 +56,7 @@ object BridgeRequestSigner {
         require(timestampMs >= 0) { "Invalid timestamp." }
         require(noncePattern.matches(nonce)) { "Invalid request nonce." }
 
-        val key = Base64.decode(
-            credential,
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
+        val key = Base64.getUrlDecoder().decode(credential)
         require(key.size == 32) { "Invalid device credential length." }
 
         val bodyDigest = MessageDigest.getInstance("SHA-256")
@@ -73,10 +67,8 @@ object BridgeRequestSigner {
 
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(key, "HmacSHA256"))
-        val signature = Base64.encodeToString(
-            mac.doFinal(canonical.toByteArray(Charsets.UTF_8)),
-            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-        )
+        val signature = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(mac.doFinal(canonical.toByteArray(Charsets.UTF_8)))
         key.fill(0)
 
         return SignedHeaders(timestampMs.toString(), nonce, signature)
