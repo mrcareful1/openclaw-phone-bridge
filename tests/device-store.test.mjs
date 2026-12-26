@@ -22,12 +22,9 @@ test("persists device keys encrypted and lists no key material", async t => {
   const key = createDeviceKey();
   const device = await f.store.addDevice({ name: "Owner phone", key });
   assert.equal((await f.store.getDevice(device.id)).key, key);
-  assert.deepEqual(await f.store.listDevices(), [{
-    id: device.id, name: "Owner phone", status: "active",
-    createdAt: (await f.store.getDevice(device.id)).createdAt
-  }].map(({ createdAt, ...rest }) => rest).length === 1
-    ? (await f.store.listDevices()).map(({ id, name, status }) => ({ id, name, status }))
-    : []);
+  assert.deepEqual((await f.store.listDevices()).map(({ id, name, status }) => ({
+    id, name, status
+  })), [{ id: device.id, name: "Owner phone", status: "active" }]);
   const raw = await readFile(f.filePath, "utf8");
   assert.equal(raw.includes(key), false);
   assert.equal(raw.includes("Owner phone"), false);
@@ -71,7 +68,7 @@ test("refuses vault files with broad permissions and symlinks", async t => {
   await chmod(f.filePath, 0o644);
   await assert.rejects(f.store.listDevices(), /permissions are too broad/u);
   const target = path.join(f.dir, "target");
-  await import("node:fs/promises").then(fs => fs.writeFile(target, await readFile(f.filePath)));
+  await (await import("node:fs/promises")).writeFile(target, await readFile(f.filePath));
   await rm(f.filePath);
   await symlink(target, f.filePath);
   await assert.rejects(f.store.listDevices(), /non-symlink/u);
