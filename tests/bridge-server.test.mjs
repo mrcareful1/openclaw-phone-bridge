@@ -238,12 +238,13 @@ test("device-authenticated offline outbox supports queue, status and cancellatio
 
   const body = JSON.stringify({
     idempotencyKey: "i".repeat(43),
-    payload: { messages: [{ role: "user", content: "hello offline" }] }
+    payload: { user: "phone-bridge:device-session", messages: [{ role: "user", content: "hello offline" }] }
   });
   const accepted = await signedRequest("POST", "/v1/offline/outbox", body);
   assert.equal(accepted.status, 202);
   assert.equal(enqueueArgs.deviceId, "device-1");
   assert.equal(enqueueArgs.payload.model, "openclaw/default");
+  assert.equal(enqueueArgs.payload.user, "phone-bridge:device-session");
   assert.equal(enqueueArgs.payload.messages[0].content, "hello offline");
 
   const list = await signedRequest("GET", "/v1/offline/outbox");
