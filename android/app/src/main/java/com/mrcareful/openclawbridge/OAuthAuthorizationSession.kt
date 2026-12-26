@@ -21,8 +21,9 @@ class OAuthAuthorizationSession(
     fun cancel(): Boolean {
         val state = activeState ?: return false
         activeState = null
-        OAuthCallbackRouter.cancel(state)
-        return transactions.cancel(state)
+        val callbackCancelled = OAuthCallbackRouter.cancel(state)
+        val transactionCancelled = transactions.cancel(state)
+        return callbackCancelled || transactionCancelled
     }
 
     fun begin(
