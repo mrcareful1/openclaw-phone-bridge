@@ -19,3 +19,10 @@ Status: initial implementation slice; not a connector runtime.
 - Idempotency, write execution, provider read-back, audit log, or credential redaction tests.
 
 Never treat this policy module as an authentication boundary or runtime sandbox. The caller must authenticate the owner and account, enforce approval out-of-band, isolate connector code, and verify external effects. Do not connect production accounts or store credentials in this phase.
+
+
+## Additional registry slice
+
+The connector implementation branch now also includes an in-memory metadata registry with searchable metadata, duplicate-ID rejection, isolated return copies, transition history, and an explicit lifecycle state machine. Connection and authorisation transitions require an owner-approval flag; tested and operational transitions require evidence text.
+
+This is a local policy primitive, not a durable audit log or authentication mechanism. The caller must authenticate the owner and verify provider consent independently. The registry stores no credentials and executes no connector code. Persistence, signed provenance, sandboxing, and real provider flows remain separate gates.
