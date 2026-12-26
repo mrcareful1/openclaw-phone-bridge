@@ -175,23 +175,23 @@ class ConnectorRuntime(
         }
 
         val stored = credentialLookup(connectorId, accountId)
-            ?: deny(connectorId, auditAccountRef(accountId), operationId, "No credential is stored for this connector account")
+            ?: deny(connectorId, accountId, operationId, "No credential is stored for this connector account")
         val accessToken = stored.optString("access_token")
             .takeIf { it.isNotBlank() && it.length <= MAX_TOKEN_LENGTH }
-            ?: deny(connectorId, auditAccountRef(accountId), operationId, "Connector access token is missing")
+            ?: deny(connectorId, accountId, operationId, "Connector access token is missing")
         if (!stored.optString("token_type").equals("Bearer", true)) {
-            deny(connectorId, auditAccountRef(accountId), operationId, "Unsupported connector token type")
+            deny(connectorId, accountId, operationId, "Unsupported connector token type")
         }
         val now = clock()
         val accessExpiry = stored.optLong("expires_at", 0L).takeIf { it > 0L }
         if (accessExpiry != null && accessExpiry <= now) {
-            deny(connectorId, auditAccountRef(accountId), operationId, "Connector access token expired; reauthorization is required")
+            deny(connectorId, accountId, operationId, "Connector access token expired; reauthorization is required")
         }
         val scopeArray = stored.optJSONArray("granted_scopes")
-            ?: deny(connectorId, auditAccountRef(accountId), operationId, "Connector granted scopes are missing")
+            ?: deny(connectorId, accountId, operationId, "Connector granted scopes are missing")
         val grantedScopes = (0 until scopeArray.length()).map { scopeArray.getString(it) }.toSet()
         if (!operation.requiredScopes.all { it in grantedScopes }) {
-            deny(connectorId, auditAccountRef(accountId), operationId, "Connector account has not granted the required scopes")
+            deny(connectorId, accountId, operationId, "Connector account has not granted the required scopes")
         }
 
         val rateKey = "$connectorId:$accountId:$operationId"
