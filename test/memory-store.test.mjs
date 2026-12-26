@@ -68,6 +68,7 @@ test("correction supersedes the previous approved fact", async t => {
   const first = await f.store.put(candidate());
   await f.store.approve({ id: first.id, approvedBy: "owner" });
   const next = await f.store.put(candidate({ value: "Concise, clear and factual" }));
+  assert.deepEqual((await f.store.get({ scope: "owner" })).map(x => x.value), ["Brief and direct"]);
   await f.store.approve({ id: next.id, approvedBy: "owner" });
   assert.deepEqual((await f.store.get({ scope: "owner" })).map(x => x.value), ["Concise, clear and factual"]);
   assert.equal((await f.store.history({ scope: "owner" })).filter(x => x.status === "superseded").length, 1);
