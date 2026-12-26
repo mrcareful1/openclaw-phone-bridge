@@ -76,7 +76,7 @@ class OAuthPkceTransactions(
     ): AuthorizationRequest {
         val endpoint = parseSecureUri(authorizationEndpoint, "authorization endpoint")
         val redirect = parseRedirectUri(redirectUri)
-        require(clientId.isNotBlank() && clientId.length <= 512 && !clientId.any(Char::isWhitespace)) {
+        require(clientId.isNotBlank() && clientId.length <= 512 && !clientId.any { it.isWhitespace() }) {
             "OAuth client ID is invalid"
         }
         require(requestedScopes.isNotEmpty() && requestedScopes.size <= 100 &&
@@ -94,6 +94,10 @@ class OAuthPkceTransactions(
         }
         val now = clock()
         require(now >= 0L) { "OAuth clock returned an invalid timestamp" }
+        pending.entries.removeAll { now > it.value.expiresAt }
+        require(pending.size < MAX_PENDING_TRANSACTIONS) {
+            "Too many pending OAuth authorizations; finish or restart an existing request"
+        }
         val state = randomToken(32)
         val verifier = randomToken(32)
         val challenge = Base64.getUrlEncoder().withoutPadding()
@@ -159,7 +163,8 @@ class OAuthPkceTransactions(
             redirectUri = transaction.redirectUri.toASCIIString(),
             clientId = transaction.clientId
         ))
-        require(token.accessToken.isNotBlank() && token.accessToken.length <= MAX_TOKEN_LENGTH &&
+        require(token.accessToken.length in 1..MAX_TOKEN_LENGTH &&
+            token.accessToken.matches(Regex("^[A-Za-z0-9._~+/-]+=*$")) &&
             token.tokenType.equals("Bearer", ignoreCase = true)) {
             "OAuth token response is invalid"
         }
@@ -261,5 +266,6 @@ class OAuthPkceTransactions(
     companion object {
         private const val DEFAULT_TTL_MILLIS = 600_000L
         private const val MAX_TOKEN_LENGTH = 16_384
+        private const val MAX_PENDING_TRANSACTIONS = 16
     }
 }
