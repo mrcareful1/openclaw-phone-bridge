@@ -75,19 +75,34 @@ test("forwards only authenticated non-streaming default-agent chat to loopback G
   });
 });
 
-test("does not forward chat when Gateway credentials are not configured", async t => {
+test("returns a clear unavailable response when Gateway credentials are not configured", async t => {
+  const key = createDeviceKey();
+  const device = { id: "approved-device", key, status: "active" };
   const bridge = createBridgeServer({
-    deviceStore: { async getDevice() { return null; }, async listDevices() { return []; } },
+    deviceStore: { async getDevice(id) { return id === device.id ? device : null; }, async listDevices() { return []; } },
     replayStore: { async claimNonce() { return { ok: true }; } },
     pairingManager: { requestPairing() {}, async approvePairing() {} },
     ownerToken: "owner-token-for-gateway-forwarding-tests"
   });
   const address = await bridge.listen();
   t.after(() => bridge.close());
+  const body = JSON.stringify({ messages: [{ role: "user", content: "hi" }] });
+  const timestamp = Date.now();
+  const nonce = "abcdefghijklmnop";
+  const signature = signRequest({ key, method: "POST", path: "/v1/chat/completions", timestamp, nonce, body });
   const response = await fetch(`http://127.0.0.1:${address.port}/v1/chat/completions`, {
-    method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] })
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-bridge-device": device.id,
+      "x-bridge-timestamp": String(timestamp),
+      "x-bridge-nonce": nonce,
+      "x-bridge-signature": signature
+    },
+    body
   });
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "gateway_not_configured" });
 });
 
 test("rejects non-loopback Gateway targets and weak Gateway tokens", () => {
