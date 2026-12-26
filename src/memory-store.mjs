@@ -89,6 +89,32 @@ function unseal(serialized, key) {
   }
 }
 
+async function writeEncryptedSnapshot(targetPath, serialized) {
+  const directory = path.dirname(targetPath);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const temporary = path.join(directory, `.memory-vault-${randomUUID()}.tmp`);
+  let handle;
+  try {
+    handle = await open(temporary, "wx", 0o600);
+    await handle.writeFile(serialized, "utf8");
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await rename(temporary, targetPath);
+    await chmod(targetPath, 0o600);
+    try {
+      const directoryHandle = await open(directory, "r");
+      try { await directoryHandle.sync(); } finally { await directoryHandle.close(); }
+    } catch {
+      // Directory fsync is not supported on every platform.
+    }
+  } catch (error) {
+    if (handle) await handle.close().catch(() => {});
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
+}
+
 /**
  * Scope-aware encrypted memory prototype.
  * Persistence is a single-process encrypted snapshot, not a multi-process database.
@@ -121,23 +147,7 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
   }
 
   async function save(records) {
-    const directory = path.dirname(filePath);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    const temporary = path.join(directory, `.memory-vault-${randomUUID()}.tmp`);
-    const handle = await open(temporary, "wx", 0o600);
-    try {
-      await handle.writeFile(seal(records, key), "utf8");
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    try {
-      await rename(temporary, filePath);
-      await chmod(filePath, 0o600);
-    } catch (error) {
-      await unlink(temporary).catch(() => {});
-      throw error;
-    }
+    await writeEncryptedSnapshot(filePath, seal(records, key));
   }
 
   return Object.freeze({
@@ -246,6 +256,40 @@ export function createMemoryStore({ filePath, masterKey, now = Date.now }) {
         record.sourceRef = "content-erased";
         await save(records);
         return true;
+      });
+    },
+
+    backupTo({ destinationPath }) {
+      return serial(async () => {
+        if (typeof destinationPath !== "string" || !path.isAbsolute(destinationPath) ||
+            path.resolve(destinationPath) === path.resolve(filePath)) {
+          throw new TypeError("Backup destination must be a different absolute file path.");
+        }
+        const info = await lstat(filePath);
+        if (info.isSymbolicLink() || !info.isFile() || (info.mode & 0o077) !== 0) {
+          throw new Error("Source vault must be a private regular file.");
+        }
+        const serialized = await readFile(filePath, "utf8");
+        const records = unseal(serialized, key);
+        await writeEncryptedSnapshot(destinationPath, serialized);
+        return { ok: true, records: records.length, encrypted: true };
+      });
+    },
+
+    restoreFrom({ sourcePath }) {
+      return serial(async () => {
+        if (typeof sourcePath !== "string" || !path.isAbsolute(sourcePath) ||
+            path.resolve(sourcePath) === path.resolve(filePath)) {
+          throw new TypeError("Restore source must be a different absolute file path.");
+        }
+        const info = await lstat(sourcePath);
+        if (info.isSymbolicLink() || !info.isFile() || (info.mode & 0o077) !== 0) {
+          throw new Error("Backup must be a private regular file.");
+        }
+        const serialized = await readFile(sourcePath, "utf8");
+        const records = unseal(serialized, key);
+        await writeEncryptedSnapshot(filePath, serialized);
+        return { ok: true, records: records.length, restored: true };
       });
     },
 
