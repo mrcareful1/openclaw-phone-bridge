@@ -261,4 +261,23 @@ class ConnectorRuntimeTest {
             runtime.close()
         }
     }
+    @Test fun rejectsRawOrUnhashedAccountIdentifiersBeforeVaultLookup() {
+        var lookedUp = false
+        val runtime = ConnectorRuntime(
+            listOf(FakeAdapter(listOf(operation())) { _, _, _, _ -> JSONObject() }),
+            { _, _ -> lookedUp = true; credential() },
+            ConnectorAuditSink { },
+            clock = { 1_000_000L }
+        )
+        try {
+            try {
+                runtime.execute(connectorId, "owner@example.com", "profile.read")
+                fail("Raw personal identifiers must not be used as connector account IDs")
+            } catch (_: IllegalArgumentException) {}
+            assertFalse(lookedUp)
+        } finally {
+            runtime.close()
+        }
+    }
+
 }
