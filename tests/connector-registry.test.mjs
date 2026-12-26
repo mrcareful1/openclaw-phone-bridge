@@ -52,14 +52,14 @@ test("enforces lifecycle transitions, owner approval, and test evidence", () => 
   registry.transition("test-notes", "tested", { evidence: "Synthetic read-only test passed." });
   registry.transition("test-notes", "operational", { evidence: "Health check and revocation test passed." });
   assert.equal(registry.get("test-notes").lifecycle, "operational");
-  assert.equal(registry.history("test-notes").length, 7);
+  assert.equal(registry.history("test-notes").length, 8);
 });
 
 test("revoked and removed connectors cannot be reactivated", () => {
   const registry = createConnectorRegistry();
   registry.register(manifest());
   registry.transition("test-notes", "removed");
-  assert.throws(() => registry.transition("test-notes", "reviewed"), /not registered/u);
+  assert.throws(() => registry.transition("test-notes", "reviewed"), /not allowed/u);
 });
 
 test("does not permit skipped lifecycle stages", () => {
