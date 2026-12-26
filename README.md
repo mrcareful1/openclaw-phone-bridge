@@ -257,7 +257,7 @@ The Android device client can explicitly queue a text-only chat request while th
 - If the process restarts during dispatch, or the network/server outcome is ambiguous, the item becomes **unknown**. It is never automatically retried, because the Gateway may already have processed it and a retry could duplicate the conversation.
 - Definitive client rejections are marked failed. Expired and terminal records can only be pruned by the owner after the retention window. The queue fails closed rather than silently dropping older work when full.
 
-This is an explicit queue, not an automatic fallback after a chat request times out. The caller should queue deliberately when it wants delivery later; a direct request with an ambiguous result must not be resent automatically.
+This is an explicit queue, not an automatic fallback after a chat request times out. The caller should queue deliberately when it wants delivery later; a direct request with an ambiguous result must not be resent automatically. It does not perform local model inference or generate replies while the Gateway is offline; a local on-device model remains a separate future capability.
 
 ### Provider-specific native OAuth constraints
 
