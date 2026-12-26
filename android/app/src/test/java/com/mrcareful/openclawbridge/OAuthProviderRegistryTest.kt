@@ -94,4 +94,13 @@ class OAuthProviderRegistryTest {
         } catch (_: IllegalArgumentException) {}
     }
 
+    @Test fun rejectsAuthorizationEndpointWithPreloadedQueryParameters() {
+        try {
+            OAuthProviderRegistry(listOf(provider(
+                endpoint = "https://identity.example.test/authorize?client_id=unexpected"
+            )))
+            fail("Authorization parameters must be added by the PKCE transaction builder")
+        } catch (_: IllegalArgumentException) {}
+    }
+
 }
