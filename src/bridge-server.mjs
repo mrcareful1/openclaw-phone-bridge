@@ -313,7 +313,8 @@ export function createBridgeServer({
         if (request.method === "POST" && url.pathname === "/v1/offline/outbox") {
           if (!offlineOutbox) return json(response, 503, { error: "offline_outbox_unavailable" });
           const body = parseJson(rawBody);
-          if (typeof body.idempotencyKey !== "string" || !validOfflineChatPayload(body.payload)) {
+          if (!body || typeof body !== "object" || Array.isArray(body) ||
+              typeof body.idempotencyKey !== "string" || !validOfflineChatPayload(body.payload)) {
             return json(response, 400, { error: "invalid_offline_chat_request" });
           }
           const payload = { ...body.payload, model: "openclaw/default" };
