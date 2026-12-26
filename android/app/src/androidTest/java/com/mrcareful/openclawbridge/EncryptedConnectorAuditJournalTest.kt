@@ -2,7 +2,6 @@ package com.mrcareful.openclawbridge
 
 import android.content.Context
 import android.test.InstrumentationTestCase
-import android.util.Base64
 import org.json.JSONObject
 import java.security.KeyStore
 
@@ -81,7 +80,7 @@ class EncryptedConnectorAuditJournalTest : InstrumentationTestCase() {
         var rejected = false
         try {
             journal.record(event(ConnectorAuditEvent.Status.SUCCEEDED))
-        } catch (_: SecurityException) {
+        } catch (_: IllegalStateException) {
             rejected = true
         }
         assertTrue("Missing audit key must not orphan encrypted records", rejected)
