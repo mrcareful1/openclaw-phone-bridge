@@ -76,7 +76,6 @@ class OAuthPkceTransactions(
     ): AuthorizationRequest {
         val endpoint = parseSecureUri(authorizationEndpoint, "authorization endpoint")
         val redirect = parseRedirectUri(redirectUri)
-        require(endpoint.rawQuery?.isNotBlank() != true || endpoint.rawQuery!!.isNotBlank())
         require(clientId.isNotBlank() && clientId.length <= 512 && !clientId.any(Char::isWhitespace)) {
             "OAuth client ID is invalid"
         }
@@ -116,7 +115,8 @@ class OAuthPkceTransactions(
                 "${encode(key)}=${encode(value)}"
             })
         }.joinToString("&")
-        val url = URI(endpoint.scheme, endpoint.rawAuthority, endpoint.rawPath, query, null).toASCIIString()
+        val base = endpoint.toASCIIString().substringBefore("?")
+        val url = "$base?$query"
         return AuthorizationRequest(url, state, now + ttlMillis)
     }
 
@@ -208,8 +208,13 @@ class OAuthPkceTransactions(
 
     private fun parseRedirectUri(value: String): URI {
         val uri = URI(value)
-        require((uri.scheme.equals("https", true) || uri.scheme.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]{1,31}$"))) &&
-            uri.rawUserInfo == null && uri.rawFragment == null && uri.rawQuery == null) {
+        val scheme = uri.scheme.orEmpty()
+        val isHttps = scheme.equals("https", true)
+        val isPrivateScheme = scheme.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]{1,31}$")) &&
+            !scheme.equals("http", true) && !scheme.equals("javascript", true) &&
+            !scheme.equals("data", true)
+        require((isHttps || isPrivateScheme) && uri.rawUserInfo == null &&
+            uri.rawFragment == null && uri.rawQuery == null) {
             "OAuth redirect URI must be a secure, fixed URI without credentials, query, or fragment"
         }
         return uri
