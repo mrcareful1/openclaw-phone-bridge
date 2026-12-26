@@ -14,6 +14,11 @@ import java.security.MessageDigest
  */
 object OAuthCallbackRouter {
     private const val MAX_TRANSACTION_TTL_MILLIS = 900_000L
+    private const val MAX_CALLBACK_LENGTH = 8_192
+    private const val MAX_CALLBACK_QUERY_LENGTH = 6_144
+    private const val MAX_CALLBACK_PARAMETERS = 16
+    private const val MAX_QUERY_KEY_LENGTH = 128
+    private const val MAX_QUERY_VALUE_LENGTH = 4_096
     private data class Active(
         val redirect: URI,
         val expectedState: String,
@@ -58,6 +63,7 @@ object OAuthCallbackRouter {
 
     /** Returns true only when a registered flow accepted this exact callback shape. */
     fun dispatch(callbackUrl: String): Boolean {
+        if (callbackUrl.length > MAX_CALLBACK_LENGTH) return false
         val callback = runCatching { URI(callbackUrl) }.getOrNull() ?: return false
         val registration = synchronized(this) {
             val current = active ?: return false
@@ -105,13 +111,16 @@ object OAuthCallbackRouter {
             actual.rawPath == expected.rawPath
 
     private fun parseQuery(query: String): Map<String, List<String>>? = runCatching {
+        require(query.length <= MAX_CALLBACK_QUERY_LENGTH)
         val values = linkedMapOf<String, MutableList<String>>()
         query.split("&").forEach { item ->
-            if (item.isEmpty()) throw IllegalArgumentException("Empty query item")
+            require(item.isNotEmpty() && values.size <= MAX_CALLBACK_PARAMETERS)
             val pair = item.split("=", limit = 2)
             val key = URLDecoder.decode(pair[0], "UTF-8")
             val value = if (pair.size == 2) URLDecoder.decode(pair[1], "UTF-8") else ""
+            require(key.length in 1..MAX_QUERY_KEY_LENGTH && value.length <= MAX_QUERY_VALUE_LENGTH)
             values.getOrPut(key) { mutableListOf() }.add(value)
+            require(values.values.sumOf { it.size } <= MAX_CALLBACK_PARAMETERS)
         }
         values
     }.getOrNull()
