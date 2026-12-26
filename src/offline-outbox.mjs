@@ -202,6 +202,11 @@ export function createOfflineOutbox({
   async function load() {
     let records;
     try {
+      const directoryInfo = await lstat(dirname(path));
+      if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory() ||
+          (directoryInfo.mode & 0o077) !== 0) {
+        throw new Error("Offline outbox directory permissions are too broad or unsafe.");
+      }
       const info = await lstat(path);
       if (info.isSymbolicLink() || !info.isFile()) {
         throw new Error("Offline outbox must be a regular, non-symlink file.");
