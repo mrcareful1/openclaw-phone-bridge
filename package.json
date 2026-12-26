@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Free-first local diagnostics and secure connectivity foundation for an Android-hosted OpenClaw Gateway",
+  "description": "Free-first, host-independent connectivity foundation for the OpenClaw Android companion",
   "scripts": {
     "check:gateway": "node scripts/check-gateway.mjs",
     "test": "node --test",
@@ -12,6 +12,9 @@
     "patch:android:apply": "node scripts/apply-android-namespace-fix.mjs --apply"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@openclaw/gateway-client": "2026.12.20"
   }
 }

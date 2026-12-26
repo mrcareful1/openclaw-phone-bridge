@@ -1,136 +1,79 @@
 # OpenClaw Phone Bridge
 
-A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw Gateway while keeping the Gateway under the owner's control.
+A free-first, owner-controlled connection foundation for using an Android phone as an OpenClaw companion node.
 
-## Project status
+## Current architecture
 
-This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+- **Gateway host:** a supported Linux, macOS, or Windows (WSL2) machine runs OpenClaw Gateway and owns its state.
+- **Android phone:** the official OpenClaw Android app connects to that Gateway as a companion node. Android is not the Gateway host in this architecture.
+- **Connection:** use loopback on the same machine, a trusted private LAN, or an authenticated TLS connection such as Tailscale Serve. Never expose an unauthenticated Gateway port.
+- **Trust:** OpenClaw device pairing and owner approval remain in force. The bridge must not silently approve devices, messages, or permissions.
 
-## Design goals
+See the [official Android support documentation](https://docs.openclaw.ai/platforms/android) and [Linux server guide](https://docs.openclaw.ai/vps.md).
 
-- Keep the OpenClaw Gateway local to the owner's device wherever practical.
-- Prefer loopback connectivity on the same device and private-network connectivity for trusted remote devices.
-- Never expose the Gateway publicly without authenticated transport and explicit owner approval.
-- Keep credentials, pairing secrets, tokens, private keys, and personal data out of source control.
-- Preserve OpenClaw's native device pairing and approval model.
-- Avoid paid hosting, subscriptions, and API dependencies by default.
-- Make reconnects and background operation observable without bypassing Android lifecycle or security controls.
+## Project status and constraints
 
-## Initial architecture
+This repository is a development foundation, not a deployed service. No Gateway host has been selected or provisioned. No account, payment method, production deployment, phone state, or Gateway database has been changed by this repository work.
 
-1. **Gateway host** — a supported, always-available macOS, Linux, or Windows (WSL2) machine runs OpenClaw Gateway. The host is not yet selected; no paid host or deployment is assumed.
-2. **Android companion** — the official OpenClaw Android app connects to an already-running Gateway as a companion node. It does not host the Gateway itself.
-3. **Bridge transport** — an authenticated, private-network path connects approved devices to the Gateway. It must not create an unauthenticated public endpoint.
-4. **Control and pairing** — device identity, pairing, and approvals remain governed by OpenClaw; the bridge must not silently approve devices or messages.
+The active implementation must remain host-independent until a suitable host is verified. The hosting requirement is a persistent, always-on runtime with durable local storage, secure outbound/inbound connectivity, and no mandatory payment method or paid subscription. A free web service that sleeps, has ephemeral storage, or prohibits background daemons is not a Gateway host.
 
-## Android and host decision
-
-The previous local Gateway attempt used Termux/Ubuntu on Android, but that route is optional and is not a requirement for this bridge. The official Android app is a companion node and requires a running Gateway on macOS, Linux, or Windows via WSL2. See the [official Android support documentation](https://docs.openclaw.ai/android).
-
-No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
-
-## Historical local-host constraint
-
-The earlier Android/Termux Gateway attempt encountered a startup failure associated with PID-namespace ownership detection when `/proc/self/ns/pid` was unavailable. That local route is no longer the selected deployment path. Do not treat the earlier diagnosis or compatibility patch as a verified fix for another host, and do not weaken Gateway ownership checks. A new host must be assessed and tested independently before the Gateway is described as operational.
+The connected Railway workspace is a trial with limited credit, not a permanent free host. The connected Vercel Hobby project belongs to the separate `mrcareful1/mr-careful` project and must not be repurposed or mixed into this OpenClaw project.
 
 ## Security rules
 
-- Do not commit secrets or real configuration files.
-- Use environment variables or local, ignored configuration for secrets.
+- Keep credentials, pairing secrets, tokens, private keys, and personal data out of source control.
 - Do not log message contents, tokens, or private identifiers by default.
-- Do not weaken Gateway authentication, device pairing, or owner approval.
-- No production deployment or external exposure without explicit owner approval.
+- Preserve Gateway authentication, device pairing, and owner approval.
+- Use private networking or authenticated TLS for remote access.
+- Treat the Gateway state directory and backups as credentials.
+- Do not use network filesystems such as NFS/SMB/CIFS for the Gateway SQLite state.
+- No production deployment, paid resource, or public exposure without explicit owner approval.
+
+## Verified code in this repository
+
+The dependency-free Gateway diagnostic probes `/healthz`, `/startupz`, and `/readyz` on loopback only. It does not contact remote hosts, record response bodies, or change Gateway state. Readiness is determined by `/readyz`, not by a successful health check alone.
+
+The automated tests validate the diagnostic's input handling, loopback behavior, and structured output on standard Linux CI. Passing CI does not prove that a Gateway is running or that an Android device is paired.
+
+## Legacy Android/Termux investigation — archived
+
+The earlier attempt to run Gateway directly inside Termux/Ubuntu on Android encountered OpenClaw startup failures associated with PID-namespace ownership detection and SQLite maintenance leases. This investigation is retained only as historical engineering evidence. It is **not** the active deployment path, and no phone-side fix is claimed.
+
+The repository still contains the following legacy utilities for reproducibility and historical testing:
+
+- `scripts/diagnose-android-namespace.mjs` — read-only namespace diagnostic.
+- `scripts/apply-android-namespace-fix.mjs` — narrowly scoped patch utility based on an unmerged upstream proposal.
+
+These utilities are not part of the current companion-node setup. Do not run the patch utility as part of this project’s active workflow, and do not modify or delete OpenClaw state, SQLite, WAL/SHM, lock, or owner files to work around the old issue.
+
+Historical upstream references:
+- [OpenClaw issue #194345](https://github.com/openclaw/openclaw/issues/194345) — missing PID-namespace link and maintenance lease refusal.
+- [OpenClaw issue #171385](https://github.com/openclaw/openclaw/issues/171385) — earlier PRoot namespace-probe regression.
+- [OpenClaw PR #195664](https://github.com/openclaw/openclaw/pull/195664) — proposed sentinel fix; do not assume it is part of a release unless verified.
+- [OpenClaw PR #212344](https://github.com/openclaw/openclaw/pull/212344) — separate maintenance-child metadata fix; not proof that the phone's Gateway startup issue is resolved.
 
 ## Development sequence
 
-1. Document the current environment and constraints.
-2. Establish a safe, reproducible local Gateway startup path.
-3. Implement the smallest authenticated bridge transport.
+1. Keep the bridge transport and diagnostics host-independent.
+2. Select a compliant Gateway host only after verifying its current terms, persistence, availability, and security model.
+3. Implement authenticated connectivity without weakening OpenClaw pairing or approval.
 4. Add reconnect handling, health checks, and clear diagnostics.
-5. Test on the actual Android device before declaring readiness.
+5. Verify the complete connection with a real Gateway and the actual Android companion before claiming readiness.
 
-## License
+## Local development checks
 
-Not yet selected. No license is granted by this README.
-
-## Local diagnostics
-
-The repository includes a dependency-free loopback checker:
+For contributors running the repository's Node.js test suite:
 
 ```sh
-npm run check:gateway
 npm test
+npm run check:gateway
 ```
 
-The checker probes OpenClaw's documented `/healthz`, `/startupz`, and `/readyz` endpoints on `127.0.0.1` only. It does not send credentials, contact remote hosts, or change Gateway state. A successful `/healthz` alone is not proof that the Gateway can accept chats; readiness is determined by `/readyz`.
-
-Optional environment settings:
+Optional diagnostic settings:
 
 - `OPENCLAW_GATEWAY_PORT` (default `18789`)
 - `OPENCLAW_CHECK_TIMEOUT_MS` (default `2500`, accepted range 100–30000)
 
-The test suite covers invalid-input handling, loopback readiness behavior, and the read-only diagnostic's structured output. Passing CI on standard Linux does not substitute for running the namespace probe inside the target Android/Termux environment.
-## Android namespace compatibility finding (2026-12-25)
+## License
 
-A current upstream report reproduces a second, distinct Android failure mode: when both stat and readlink of /proc/self/ns/pid return ENOENT, a self-owned sqlite-maintenance lease can be rejected by its own heartbeat worker. This is distinct from the older PRoot case where readlink succeeds but stat fails.
-
-Relevant upstream tracking:
-- https://github.com/openclaw/openclaw/issues/194345 documents the missing-PID-namespace maintenance lease refusal and security constraints.
-- https://github.com/openclaw/openclaw/issues/171385 documents the earlier PRoot namespace-probe regression; its readlink fix was merged as #174974.
-- https://github.com/openclaw/openclaw/pull/195664 proposes the kernel-without-PID-namespaces sentinel fix. As checked on 2026-12-25, this PR is still open and unmerged; do not assume it exists in the installed CLI.
-- https://github.com/openclaw/openclaw/pull/212344 is a separate, merged fix for a child metadata read rejecting its own registered offline-maintenance owner when PRoot hides PID namespace links. It does not establish that Gateway startup on this device is fixed.
-
-Do not delete SQLite files, WAL/SHM files, owner records, or lock files; do not kill an unknown PID; do not set an undocumented bypass; and do not treat matching numeric PIDs as proof of ownership. Missing namespace identity must remain distinguishable from a verified shared namespace.
-
-The safe next diagnostic is read-only: establish whether /proc/self/ns/pid exists and whether readlink/stat fail with ENOENT or another error, then capture the exact OpenClaw version and bounded Gateway/maintenance error. Any compatibility patch must preserve refusal of a second live Gateway and must be validated against the upstream ownership tests before use.
-
-The original Android state has not been modified by this repository work.
-
-## Read-only Android namespace diagnostic
-
-Run `npm run diagnose:android` in the same Termux/Ubuntu environment where OpenClaw runs. It reports the OpenClaw version and whether `/proc/self/ns/pid` can be read and stat'ed. It does not open the OpenClaw state directory, inspect SQLite files, change configuration, or start/stop processes.
-
-An absent PID namespace link is consistent with the Android kernel issue tracked upstream in [#194345](https://github.com/openclaw/openclaw/issues/194345). The proposed upstream sentinel fix remains a separate change and must not be assumed present in an installed release until verified. Never treat a missing link as proof that two processes share a namespace, and never bypass live-owner refusal.
-
-
-### Release-source verification (2026-12-25)
-
-The installed CLI was previously reported as 2026.12.18. Source inspection of both tags `v2026.12.18` and `v2026.12.20` shows `readGatewayLockProcessNamespace()` still reads `/proc/self/ns/pid` directly and returns an unknown identity when that read fails. The sentinel proposal in #195664 is not present in either tag. Updating from .18 to .20 is therefore not a verified remedy for a kernel where the PID namespace link is absent.
-
-The separate #212344 maintenance-child metadata fix is merged (merge commit `1931986f737f1056a0d6cf2374d72e9a1a4e9cba`) and is an ancestor of `v2026.12.18`. It addresses a narrower PRoot metadata-read path; it does not establish that Gateway startup succeeds on this device.
-
-The bridge checker and its automated tests are validated on ordinary Linux CI only. The Android/Termux diagnostic still requires execution in the owner's actual OpenClaw environment. No phone-side result is claimed.
-
-
-### Upstream patch evidence update (2026-12-25)
-
-PR #195664 remains open and unmerged. Its proposed change is narrowly guarded: only an `ENOENT` from `/proc/self/ns/pid` combined with a present, stat-able `/proc/self/ns` directory records the shared-namespace sentinel. Other errors such as `EACCES`, or a missing `/proc/self/ns`, remain unknown/unreadable. The PR adds tests for same-boot owner classification, reboot/dead-owner classification, and both negative guards.
-
-The PR discussion now includes a separate Android 16 / PRoot real-device report: the equivalent patch completed Doctor maintenance, brought the Gateway to ready, and still refused a second live Gateway. This is stronger evidence than a source-only hypothesis, but it is not an official merged release and was tested on one device with a locally patched bundle.
-
-The bridge diagnostic now reports the exact filesystem precondition separately: both `readlink` and `stat` of `/proc/self/ns/pid` must return `ENOENT`, while `/proc/self/ns` must stat as a directory. A matching result establishes patch applicability, not that the installed bundle is patched. No installed OpenClaw files or state are modified by this diagnostic.
-
-
-## Reversible Android namespace compatibility patch
-
-For the previously reported OpenClaw CLI version `2026.12.18`, the repository includes a narrowly scoped patch utility based on upstream PR [#195664](https://github.com/openclaw/openclaw/pull/195664). It changes only the installed Gateway namespace-probe JavaScript module. It does not edit the upstream package source repository, Gateway configuration, credentials, state directory, SQLite files, WAL/SHM files, or ownership records.
-
-The utility is deliberately conservative:
-
-- It refuses every package version except `2026.12.18`.
-- It refuses if the exact expected source expression is absent or ambiguous.
-- Its default mode is a dry run; `--apply` is required to write.
-- It creates a timestamped backup before writing and syntax-checks a temporary file before atomic replacement.
-- It preserves the upstream safety guard: only `ENOENT` for the PID namespace link plus an existing `/proc/self/ns` directory permits the shared-namespace sentinel. Permission errors and missing procfs remain unverifiable.
-- It does not restart OpenClaw. A restart and Gateway readiness check remain separate, deliberate steps.
-
-From a checkout of this repository inside the same Termux/Ubuntu environment as the global OpenClaw install:
-
-```sh
-node scripts/apply-android-namespace-fix.mjs
-node scripts/apply-android-namespace-fix.mjs --apply
-```
-
-The first command only reports what would be changed. Run the second only if the dry-run identifies the expected package and file. To roll back, restore the exact backup path printed by the patcher over the patched `gateway-lock-payload.js` while OpenClaw is stopped. Do not delete or alter any Gateway state or lock files as part of rollback.
-
-This patch utility is not yet verified against the actual installed package on the owner's phone. Linux CI validates the transformation against a synthetic source fixture; the target device must still confirm the exact installed bundle path and source shape before application.
+Not yet selected. No license is granted by this README.
