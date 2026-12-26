@@ -80,6 +80,8 @@ These checks are provider-plan facts, not evidence that an account has been crea
 
 OpenClaw's current published minimum is 1 vCPU, 1 GB RAM and about 500 MB free disk; 2 GB RAM or more is recommended. Its model provider must also be configured before an agent can answer messages. The current OpenClaw setup intentionally skipped provider configuration, and this project must not introduce paid API usage or assume an existing subscription grants external API access. No model provider has been selected or authorized.
 
+A zero-cost Gemini API key is not automatically suitable for real conversations. Google's current Additional Terms say that unpaid Gemini API/AI Studio inputs and outputs may be used to improve Google products and may be read or processed by human reviewers; Google explicitly says not to submit sensitive, confidential, or personal information to unpaid services. The same terms also prohibit using the API in clinical practice or to provide medical advice. Therefore, unpaid Gemini is excluded for live WhatsApp messages, customer/business records, and health-related assistance. It could only be considered for synthetic, non-confidential engineering tests after separate review. Do not attach Cloud Billing merely to change the data terms; that creates a billing relationship and is outside the approved no-cost/no-billing constraint.
+
 For a one-year test host, the 2 GB GratisVPS offer is technically large enough for a small Gateway using the prebuilt npm installation, but it is not a durable production home. Before any deployment, require owner-approved account access, SSH-key-only administration, firewall hardening, private authenticated Gateway access, and an independent encrypted backup plan. Do not place real customer conversations or business credentials on a no-SLA trial host.
 
 ## Official references
@@ -89,6 +91,7 @@ For a one-year test host, the 2 GB GratisVPS offer is technically large enough f
 - [GratisVPS terms of service](https://gratisvps.net/terms.html)
 - [VPSFree.io terms](https://vpsfree.io/terms)
 - [OpenClaw minimum requirements and provider guidance](https://docs.openclaw.ai/help/faq-first-run/providers-and-hosting)
+- [Google Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms)
 - [OpenClaw Android companion requirements](https://docs.openclaw.ai/platforms/android)
 - [OpenClaw Linux server and VPS guidance](https://docs.openclaw.ai/vps)
 - [OpenClaw Docker installation](https://docs.openclaw.ai/docker)
