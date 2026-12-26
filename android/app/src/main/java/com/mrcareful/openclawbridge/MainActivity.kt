@@ -152,9 +152,7 @@ class MainActivity : Activity() {
         action("Queue message for later", capture = { messageInput.text.toString() }) { captured ->
             require(captured.isNotBlank()) { "Enter a message to queue." }
             val message = pendingQueueMessage ?: captured
-            if (pendingQueueMessage != null && pendingQueueMessage != captured) {
-                error("A previous queue submission is unresolved. Refresh its status before changing the message.")
-            }
+            require(message.isNotBlank()) { "Enter a message to queue." }
             if (pendingQueueKey == null) {
                 pendingQueueMessage = message
                 pendingQueueKey = api.createQueueIdempotencyKey()
