@@ -253,9 +253,13 @@ class MainActivity : Activity() {
         val clearPairingButton = Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
+                if (pendingQueueKey != null) {
+                    status.text = "Cancel or resolve the queued message before clearing this phone's pairing."
+                    return@setOnClickListener
+                }
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Clear local pairing?")
-                    .setMessage("This removes the encrypted credential from this phone. The owner may still need to revoke the device at the bridge.")
+                    .setMessage("This removes the encrypted credential from this phone. It does not cancel messages already queued at the bridge; those may still be delivered. The owner may also need to revoke this device.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
                         BridgeCredentialStore(this@MainActivity).clear()
