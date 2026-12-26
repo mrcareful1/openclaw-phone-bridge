@@ -225,3 +225,17 @@ Pairing now uses a two-party handoff:
 4. A credential claim is single-use, expires with the original five-minute pairing window, and is removed after five failed code attempts. Pending/approved pairing state is memory-only and is invalidated by a bridge restart.
 
 The claim endpoint is intentionally unauthenticated beyond possession of the high-entropy request ID and pairing code; it is loopback-only in this prototype. A future remote pairing transport must use TLS and additional origin/rate-limit controls before exposure. The owner console is a local operational interface, not a remote-access page.
+
+## Browser/Android device client
+
+`src/device-client.mjs` implements the device side of pairing and signed API calls using Web Crypto. It can run in a modern browser or Android WebView:
+
+- Starts a pairing request and receives the one-time challenge.
+- Claims the credential after owner approval.
+- Signs requests with HMAC-SHA256 using the same canonical request format as the bridge.
+- Sends the device ID, timestamp, nonce, and signature headers.
+- Clears the stored credential on request.
+
+The client requires an injected `credentialStore` implementing `getCredential`, `setCredential`, and `deleteCredential`. This must be backed by Android Keystore or another platform-protected secret store. **Do not implement it with localStorage, sessionStorage, IndexedDB, preferences, or a plaintext file.** No insecure fallback is provided. The repository contains the adapter contract and an integration test using an in-memory test store; it does not yet include a native Android application or a production Keystore adapter.
+
+Because the current bridge binds only to loopback, the client must run on the same Android device (or another process with access to that device's loopback interface). A remote device cannot reach this listener. Remote pairing requires a separately designed TLS transport and must not be enabled by changing the bind address alone.
