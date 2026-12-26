@@ -62,7 +62,7 @@ class PublicOAuthTokenClient(
             tokenType = requiredString(response, "token_type"),
             refreshToken = optionalString(response, "refresh_token") ?: refreshToken,
             expiresInSeconds = optionalLong(response, "expires_in"),
-            grantedScopes = optionalString(response, "scope")?.split(Regex("[,\\\\s]+"))
+            grantedScopes = optionalString(response, "scope")?.split(Regex("[,\\s]+"))
                 ?.filter { it.isNotBlank() }
         )
     }
