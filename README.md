@@ -455,3 +455,14 @@ Email is only one example of a much broader requirement. OpenClaw must be able t
 - Keep every capability inspectable, revocable, and recoverable. Prefer a useful partial result and a clear next dependency over pretending success or abandoning the task.
 
 The target is not unrestricted access or a promise that every task can always be completed. It is persistent, resourceful, evidence-based problem solving: understand the goal, find the safest viable route, build or obtain what is missing within approved boundaries, verify the result, and learn how to do it better next time.
+
+
+## Current Android compatibility gate (2026-12-26)
+
+OpenClaw stable is now 2026.12.21. The standalone Claw Android host still pins OpenClaw 2026.10.2 / Node.js 24.21.0 and its latest published APK is v0.5.1 (2026-10-12). It is not an up-to-date install candidate.
+
+Two unresolved upstream Android migration reports are relevant:
+- [OpenClaw #203495](https://github.com/openclaw/openclaw/issues/203495): standalone Claw app migration blocked by the Android app-private temp-workspace ancestor check.
+- [OpenClaw #222370](https://github.com/openclaw/openclaw/issues/222370): native Termux Doctor recovery copy blocked by the Android-owned /data/data ancestor check.
+
+Therefore, no current Android Gateway route is approved for owner data until migration/backup/restore and real-device startup are verified. The Android CI workflow is a compatibility/build experiment only; it intentionally no longer publishes the obsolete debug APK as a downloadable artifact.
