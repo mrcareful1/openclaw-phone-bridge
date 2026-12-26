@@ -35,18 +35,20 @@ class BridgeCredentialStore(context: Context) {
             .toString()
             .toByteArray(Charsets.UTF_8)
 
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val ciphertext = cipher.doFinal(plaintext)
-        val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-        val encrypted = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            val ciphertext = cipher.doFinal(plaintext)
+            val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            val encrypted = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
 
-        check(preferences.edit()
-            .putString(KEY_IV, iv)
-            .putString(KEY_CIPHERTEXT, encrypted)
-            .commit()) { "Could not persist encrypted bridge credential" }
-
-        plaintext.fill(0)
+            check(preferences.edit()
+                .putString(KEY_IV, iv)
+                .putString(KEY_CIPHERTEXT, encrypted)
+                .commit()) { "Could not persist encrypted bridge credential" }
+        } finally {
+            plaintext.fill(0)
+        }
     }
 
     @Synchronized
