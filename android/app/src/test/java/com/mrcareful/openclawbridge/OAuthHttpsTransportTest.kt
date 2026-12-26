@@ -102,6 +102,8 @@ class OAuthHttpsTransportTest {
         transport.getBearerJson("https://api.example.test/user", "synthetic-token")
         assertEquals("GET", fake.requestMethod)
         assertEquals("Bearer synthetic-token", fake.getRequestProperty("Authorization"))
+        assertEquals("", fake.getRequestProperty("Cookie"))
+        assertEquals("identity", fake.getRequestProperty("Accept-Encoding"))
         assertFalse(fake.instanceFollowRedirects)
     }
 
