@@ -126,4 +126,202 @@ class ConnectorCredentialVaultTest : InstrumentationTestCase() {
         }
         assertTrue("Missing key must not silently orphan existing encrypted records", rejected)
     }
+    fun testProviderVerifiedOAuthGrantIsStoredOnlyInEncryptedVault() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { exchange ->
+                assertEquals("synthetic-code", exchange.code)
+                assertEquals(43, exchange.codeVerifier.length)
+                OAuthPkceTransactions.TokenResponse(
+                    "synthetic-access-token", "Bearer", "synthetic-refresh-token", 3600L, scopes
+                )
+            },
+            { "synthetic-provider-subject" }
+        )
+
+        val stored = vault.get(metadata.connectorId, metadata.accountId)!!
+        assertEquals("synthetic-access-token", stored.getString("access_token"))
+        assertEquals("synthetic-refresh-token", stored.getString("refresh_token"))
+        val preferences = appContext.getSharedPreferences("openclaw_connector_vault_v1", Context.MODE_PRIVATE)
+        val persistedValues = preferences.all.values.joinToString()
+        assertFalse(persistedValues.contains("synthetic-access-token"))
+        assertFalse(persistedValues.contains("synthetic-refresh-token"))
+    }
+
+    fun testRefreshRotatesTokensWithoutChangingVerifiedAccountOrScopes() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("first-access", "Bearer", "first-refresh", 3600L, scopes, 7200L) },
+            { "verified-stable-subject" }
+        )
+
+        adapter.refreshAndStore(metadata.connectorId, metadata.accountId) { refreshToken ->
+            assertEquals("first-refresh", refreshToken)
+            OAuthPkceTransactions.TokenResponse(
+                "rotated-access", "Bearer", "rotated-refresh", 1800L, scopes, 3600L
+            )
+        }
+
+        val stored = vault.get(metadata.connectorId, metadata.accountId)!!
+        assertEquals("rotated-access", stored.getString("access_token"))
+        assertEquals("rotated-refresh", stored.getString("refresh_token"))
+        assertTrue(stored.getLong("refresh_expires_at") > System.currentTimeMillis())
+        assertEquals(metadata.accountId, stored.getString("provider_account_ref"))
+        assertEquals(scopes, (0 until stored.getJSONArray("granted_scopes").length())
+            .map { stored.getJSONArray("granted_scopes").getString(it) })
+    }
+
+    fun testRefreshScopeEscalationLeavesPreviousCredentialUntouched() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("original-access", "Bearer", "original-refresh", 3600L, scopes) },
+            { "verified-stable-subject" }
+        )
+
+        var rejected = false
+        try {
+            adapter.refreshAndStore(metadata.connectorId, metadata.accountId) {
+                OAuthPkceTransactions.TokenResponse(
+                    "escalated-access", "Bearer", "escalated-refresh", 1800L,
+                    listOf("profile.read", "mail.write")
+                )
+            }
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Refresh must not expand the previously granted scopes", rejected)
+        assertEquals(
+            "original-access",
+            vault.get(metadata.connectorId, metadata.accountId)!!.getString("access_token")
+        )
+    }
+
+    fun testRemoteRevocationMustBeConfirmedBeforeLocalCredentialDeletion() {
+        val scopes = listOf("profile.read")
+        val transactions = OAuthPkceTransactions()
+        val request = transactions.begin(
+            "https://identity.example.test/authorize",
+            OAuthAuthorizationSession.APP_REDIRECT_URI,
+            "public-client",
+            scopes,
+            scopes
+        )
+        val callback = "${OAuthAuthorizationSession.APP_REDIRECT_URI}?code=synthetic-code&state=${request.state}"
+        val adapter = ConnectorOAuthVault(transactions, vault)
+        val metadata = adapter.completeAndStore(
+            "sample-provider",
+            callback,
+            request.state,
+            { OAuthPkceTransactions.TokenResponse("revoke-access", "Bearer", "revoke-refresh", 3600L, scopes) },
+            { "verified-subject" }
+        )
+
+        val refused = adapter.revokeWithProvider(metadata.connectorId, metadata.accountId) { access, refresh ->
+            assertEquals("revoke-access", access)
+            assertEquals("revoke-refresh", refresh)
+            false
+        }
+        assertFalse(refused)
+        assertNotNull(vault.get(metadata.connectorId, metadata.accountId))
+
+        val confirmed = adapter.revokeWithProvider(metadata.connectorId, metadata.accountId) { access, refresh ->
+            assertEquals("revoke-access", access)
+            assertEquals("revoke-refresh", refresh)
+            true
+        }
+        assertTrue(confirmed)
+        assertNull(vault.get(metadata.connectorId, metadata.accountId))
+    }
+
+    fun testReadOnlyConnectorRuntimeUsesEncryptedVaultAndHidesRefreshToken() {
+        val connectorId = "sample-provider"
+        val accountId = "sample-provider:" + "b".repeat(32)
+        vault.put(
+            connectorId,
+            accountId,
+            JSONObject()
+                .put("access_token", "runtime-access-token")
+                .put("refresh_token", "runtime-refresh-token")
+                .put("token_type", "Bearer")
+                .put("provider_account_ref", accountId)
+                .put("granted_scopes", org.json.JSONArray(listOf("profile.read")))
+                .put("expires_at", System.currentTimeMillis() + 60_000L)
+        )
+        var adapterCalled = false
+        val operation = ConnectorOperation(
+            "profile.read", "Read profile", listOf("profile.read"), ConnectorAccess.READ_ONLY
+        )
+        val connector = object : ConnectorAdapter {
+            override val connectorId = "sample-provider"
+            override val displayName = "Sample Provider"
+            override val operations = listOf(operation)
+            override fun executeReadOnly(
+                operationId: String,
+                accountId: String,
+                credential: JSONObject,
+                parameters: JSONObject
+            ): JSONObject {
+                adapterCalled = true
+                assertEquals("runtime-access-token", credential.getString("access_token"))
+                assertFalse(credential.has("refresh_token"))
+                return JSONObject().put("display_name", "Verified owner")
+            }
+        }
+        val events = mutableListOf<ConnectorAuditEvent>()
+        val runtime = ConnectorRuntime(
+            listOf(connector), vault, ConnectorAuditSink { events.add(it) }
+        )
+        try {
+            val result = runtime.execute(connectorId, accountId, "profile.read")
+            assertTrue(adapterCalled)
+            assertEquals("Verified owner", result.getString("display_name"))
+            assertEquals(
+                listOf(ConnectorAuditEvent.Status.STARTED, ConnectorAuditEvent.Status.SUCCEEDED),
+                events.map { it.status }
+            )
+            assertEquals(64, events.first().accountRef.length)
+        } finally {
+            runtime.close()
+        }
+    }
+
 }

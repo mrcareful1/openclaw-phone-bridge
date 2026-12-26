@@ -210,12 +210,63 @@ Then run `npm run start:bridge`. Do not place real secrets in source files, shel
 
 ## Optional OpenClaw chat forwarding
 
-When the Gateway is already running on the same machine, the bridge can forward approved-device chat requests to OpenClaw's OpenAI-compatible Chat Completions endpoint. OpenClaw documents `POST /v1/chat/completions`; that endpoint is disabled by default and must be enabled in Gateway configuration. A Gateway bearer token grants full operator access, so it stays only on the bridge host and is never sent to the phone. See the [official Chat Completions API documentation](https://docs.openclaw.ai/gateway/openai-http-api).
+When the Gateway is already running on the same machine, the bridge can forward approved-device chat requests to OpenClaw's OpenAI-compatible Chat Completions endpoint. OpenClaw documents `POST /v1/chat/completions`; that endpoint is disabled by default and must be enabled in Gateway configuration. A Gateway bearer token grants full operator access, so it stays only on the bridge host and is never sent to the phone. Because every paired device can submit agent work through this bridge, a compromised or untrusted paired device could exercise that same operator authority indirectly. Pair only owner-controlled devices, keep the Gateway agent's tool/exec permissions restrictive, and revoke a device immediately if it is lost. See the [official Chat Completions API documentation](https://docs.openclaw.ai/gateway/openai-http-api).
 
 To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The bridge targets only `http://127.0.0.1:<port>`, using `OPENCLAW_GATEWAY_PORT` or port `18789`. Requests must be authenticated with the paired device key, must contain messages, and are restricted to `openclaw/default`; streaming is not yet supported. Gateway connection failures return a bounded error rather than falling back to another host.
 
 The bridge does not enable the Gateway endpoint or change OpenClaw configuration automatically. Confirm the Gateway is configured with token authentication and that the Chat Completions endpoint is enabled before setting the bridge token. Never set a public Gateway URL or expose either service to the internet.
 
+
+## Android connector OAuth and encrypted credential foundation
+
+The Android companion contains a provider-neutral OAuth 2.0 Authorization Code + PKCE foundation and a separate connector credential vault:
+
+- OAuth authorization requests use a cryptographically random state and PKCE S256 verifier/challenge. Pending verifiers remain in process memory and are never written to preferences or ordinary files.
+- Browser authorization URLs must use HTTPS. The app callback is fixed to `openclawbridge://oauth/callback`; the callback router checks the exact endpoint, active state, expiry, duplicate query parameters, and one-time consumption before handing the callback to the provider adapter.
+- Pending callbacks expire within the transaction lifetime, are explicitly cancellable, and cannot be replayed. If Android kills the process, the in-memory verifier is lost and the owner must restart authorization rather than recovering an unprotected verifier.
+- A trusted provider registry is the only supported selection path for provider adapters. Provider IDs must be unique; endpoints must be HTTPS; requested scopes must be within the adapter's declared allowlist. Registry metadata is snapshotted so later mutation of source scope lists cannot silently broaden a request.
+- The shared public-client HTTPS transport enforces TLS URLs, refuses redirects, caps request/response sizes, requires JSON responses, applies connection/read timeouts, and never sends a client secret or private-key assertion. Request/response byte buffers are cleared after processing.
+- A reusable public OAuth token client handles Authorization Code + PKCE exchange and refresh-token rotation without a client secret. Provider adapters still own official identity verification and provider-specific response interpretation.
+- The vault can persist rotated access/refresh tokens without changing the previously verified account identity or expanding the originally granted scopes. Provider-confirmed remote revocation must succeed before the local encrypted credential is deleted; an unconfirmed revocation leaves it available for retry.
+- Connector tokens are stored separately from bridge-pairing credentials, encrypted with AES-256-GCM using a dedicated Android Keystore key. Connector and account IDs are bound into authenticated additional data.
+
+**Not yet connected:** no concrete provider adapter or OAuth client is configured, no external account has been linked, and no real token or password has been used. Browser callback handling, the trusted provider registry, and generic public-client token transport are foundations, not a working third-party connector. Provider-specific endpoint configuration, identity verification, remote refresh/revocation adapters, owner-facing consent screens, and a real-device account-linking test remain future work. Do not describe a provider as connected until its official flow, least-privilege scopes, vault persistence, revocation, and real-device behavior have been verified.
+
+The custom app callback scheme can be claimed by another Android app, so PKCE is mandatory and protects the authorization code from being exchanged by an interceptor that lacks the verifier. A future provider integration should use the provider's recommended native-app redirect mechanism when it offers a stronger app-identity binding.
+
+## Read-only connector runtime
+
+A provider adapter does not receive unrestricted account credentials or an arbitrary network executor. The connector runtime now provides:
+
+- An immutable registry of app-shipped connectors and operation definitions. Each operation must explicitly declare READ_ONLY or WRITE; WRITE operations are denied by the runtime.
+- Account-specific credential lookup from the Android Keystore vault, expiry checks, and required-scope checks before execution.
+- A restricted credential view containing only the access token, token type, and granted scopes. Refresh tokens and other stored fields are never passed to connector code.
+- Bounded input and output sizes, a fixed worker pool with a bounded queue, per-account/per-operation rate limits, and per-operation timeouts with cancellation.
+- Recursive rejection of credential-shaped fields in connector results, plus audit events for starts, successes, failures, timeouts, and denials. Audit account references are SHA-256 pseudonyms; parameters and tokens are not included.
+- A dedicated offline audit journal encrypts those events with its own Android Keystore AES-GCM key, separate from connector credentials and device pairing. It is bounded, detects tampering, and refuses to silently recreate a missing key while records remain.
+
+The runtime accepts only trusted adapters shipped with the app; it is not an arbitrary downloaded-plugin execution environment. No concrete connector adapter is registered yet, so these safeguards are runtime infrastructure rather than a connected Gmail, WhatsApp, Calendar, Drive, social, or payments integration. A real connector must use the provider's official API and identity verification before it can be added to the registry.
+
+## Offline assistant message queue
+
+The Android device client can explicitly queue a text-only chat request while the local Gateway is unavailable. The bridge persists it in an AES-256-GCM encrypted outbox using an HKDF-derived key separated from the device-vault key. It derives this separate key from the existing `BRIDGE_DEVICE_STORE_KEY`; no additional secret is required. The encrypted file lives under `BRIDGE_STATE_DIR` as `offline-outbox.enc`.
+
+- Queue submissions are device-HMAC authenticated, idempotency-key deduplicated, bounded to 64 KiB, limited per device and globally, and expire after 24 hours by default (maximum seven days).
+- A loopback-only worker waits for Gateway readiness, then dispatches queued requests sequentially. The worker forwards the idempotency key but does not assume the Gateway honors it.
+- Successful JSON responses are encrypted in the outbox and can be retrieved by the paired device. Queued work can be cancelled before dispatch.
+- If the process restarts during dispatch, or the network/server outcome is ambiguous, the item becomes **unknown**. It is never automatically retried, because the Gateway may already have processed it and a retry could duplicate the conversation.
+- Definitive client rejections are marked failed. Expired and terminal records can only be pruned by the owner after the retention window. The queue fails closed rather than silently dropping older work when full.
+
+This is an explicit queue, not an automatic fallback after a chat request times out. The caller should queue deliberately when it wants delivery later; a direct request with an ambiguous result must not be resent automatically. It does not perform local model inference or generate replies while the Gateway is offline; a local on-device model remains a separate future capability.
+
+### Provider-specific native OAuth constraints
+
+The generic app-owned callback is not automatically compatible with every provider. Provider registration and redirect rules must be checked before implementing an adapter:
+
+- **Google on Android:** Google no longer supports custom URI schemes for Android OAuth clients, and the loopback redirect option is deprecated for mobile. A Google integration must use Google's recommended Android authorization SDK/flow and an Android OAuth client registered to this app's package name and signing-certificate SHA-1. Do not route Google authorization codes through the generic `openclawbridge://` callback. See [Google's native OAuth guidance](https://developers.google.com/identity/protocols/oauth2/native-app) and [mobile redirect migration guidance](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration).
+- **GitHub OAuth Apps:** GitHub supports PKCE, but its documented authorization-code token exchange still lists the OAuth app's client secret as required. A native Android app cannot protect a client secret, so never embed one in this APK. A server-side confidential exchange or a separately reviewed device-flow design would be required. See [GitHub's authorization flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) and [PKCE announcement](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/).
+
+No provider should be selected merely because its authorization page opens. The complete official Android flow, client type, redirect binding, public/confidential-client requirements, scopes, token refresh, revocation, and account-identity verification must all fit the security model first.
 
 ## Owner console and one-time device credential handoff
 

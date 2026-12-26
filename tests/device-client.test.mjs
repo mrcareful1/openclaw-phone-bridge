@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto, randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createDeviceStore } from "../src/device-store.mjs";
 import { createReplayStore } from "../src/replay-store.mjs";
 import { createPairingManager } from "../src/pairing.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 import { createBridgeDeviceClient } from "../src/device-client.mjs";
+import { createOfflineOutbox } from "../src/offline-outbox.mjs";
 
 test("device client completes owner-approved pairing and signs requests with Web Crypto", async t => {
   const deviceRecords = new Map();
@@ -40,11 +44,20 @@ test("device client completes owner-approved pairing and signs requests with Web
     approveOwner: async () => true
   });
   const ownerToken = "owner-token-for-device-client-integration-test";
+  const stateDir = await mkdtemp(path.join(tmpdir(), "bridge-device-client-"));
+  const offlineOutbox = createOfflineOutbox({
+    filePath: path.join(stateDir, "offline-outbox.enc"),
+    masterKey: randomBytes(32).toString("base64url")
+  });
   const bridge = createBridgeServer({
-    deviceStore, replayStore, pairingManager, ownerToken
+    deviceStore, replayStore, pairingManager, ownerToken, offlineOutbox
   });
   const address = await bridge.listen();
-  t.after(() => bridge.close());
+  t.after(async () => {
+    await bridge.close();
+    await offlineOutbox.close();
+    await rm(stateDir, { recursive: true, force: true });
+  });
 
   let secureRecord = null;
   const credentialStore = {
@@ -79,6 +92,17 @@ test("device client completes owner-approved pairing and signs requests with Web
   const status = await client.request({ method: "GET", path: "/v1/status" });
   assert.equal(status.ok, true);
   assert.equal(status.gateway, "not_connected");
+
+  const queued = await client.queueChat({
+    messages: [{ role: "user", content: "Queue this until Gateway is online." }]
+  });
+  assert.equal(queued.status, "queued");
+  assert.match(queued.idempotencyKey, /^[A-Za-z0-9_-]{43}$/u);
+  const queueList = await client.listQueued();
+  assert.equal(queueList.items.length, 1);
+  const queueItem = await client.getQueued(queued.id);
+  assert.equal(queueItem.payload.messages[0].content, "Queue this until Gateway is online.");
+  assert.deepEqual(await client.cancelQueued(queued.id), { ok: true });
 
   await client.clearCredential();
   await assert.rejects(

@@ -18,7 +18,14 @@ class MainActivity : Activity() {
     private lateinit var requestIdInput: EditText
     private lateinit var codeInput: EditText
     private lateinit var messageInput: EditText
+    private lateinit var queueIdInput: EditText
     private lateinit var ownerTokenInput: EditText
+    private var pendingQueueKey: String? = null
+    private var pendingQueueMessage: String? = null
+    private var pendingQueueId: String? = null
+    private var pendingQueueUnknown = false
+    private var busy = false
+    private val actionButtons = mutableListOf<Button>()
     private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
     private lateinit var worker: ExecutorService
@@ -44,9 +51,10 @@ class MainActivity : Activity() {
                 if (!singleLine) minLines = 3
             }
         fun action(label: String, capture: () -> String = { "" }, task: (String) -> String) {
-            content.addView(Button(this).apply {
+            val button = Button(this).apply {
                 text = label
                 setOnClickListener {
+                    if (busy) return@setOnClickListener
                     val captured = capture()
                     setBusy(true)
                     worker.execute {
@@ -60,7 +68,9 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            })
+            }
+            actionButtons.add(button)
+            content.addView(button)
         }
 
         content.addView(heading("OpenClaw Phone Bridge"))
@@ -140,14 +150,116 @@ class MainActivity : Activity() {
         messageInput = field("Message to OpenClaw", singleLine = false)
         content.addView(messageInput)
         action("Send message", capture = { messageInput.text.toString() }) { message ->
+            require(pendingQueueKey == null) {
+                "A queued message is unresolved. Refresh or cancel it before sending another message."
+            }
             api.chat(message)
         }
-        content.addView(Button(this).apply {
+
+        content.addView(heading("Queue a message while the local Gateway is unavailable"))
+        queueIdInput = field("Queued message ID (optional)")
+        content.addView(queueIdInput)
+        action("Queue message for later", capture = { messageInput.text.toString() }) { captured ->
+            require(!pendingQueueUnknown) {
+                "Delivery is uncertain. Check conversation history and resolve it before creating another queue item."
+            }
+            val message = pendingQueueMessage ?: captured
+            require(message.isNotBlank()) { "Enter a message to queue." }
+            if (pendingQueueKey == null) {
+                pendingQueueMessage = message
+                pendingQueueKey = api.createQueueIdempotencyKey()
+            }
+            val receipt = api.queueChat(message, pendingQueueKey!!)
+            val item = api.getQueued(receipt.id)
+            reconcilePendingQueue(item, message)
+            runOnUiThread { queueIdInput.setText(receipt.id) }
+            "Queue status: ${item.optString("status")}.\nMessage is stored securely for delivery when Gateway is ready.\nQueue ID: ${receipt.id}"
+        }
+        action("Refresh queue status", capture = {
+            queueIdInput.text.toString().trim() + "\n" + messageInput.text.toString()
+        }) { captured ->
+            val parts = captured.split("\n", limit = 2)
+            val id = parts.first()
+            val fallbackMessage = parts.getOrElse(1) { "" }
+            if (pendingQueueKey != null) {
+                val items = api.listQueued()
+                var match: org.json.JSONObject? = null
+                for (index in 0 until items.length()) {
+                    val candidate = items.optJSONObject(index) ?: continue
+                    if (candidate.optString("idempotencyKey") == pendingQueueKey) {
+                        match = candidate
+                        break
+                    }
+                }
+                if (match != null) {
+                    val foundId = match.optString("id")
+                    runOnUiThread { queueIdInput.setText(foundId) }
+                    val item = api.getQueued(foundId)
+                    reconcilePendingQueue(item, fallbackMessage)
+                    val queueState = item.optString("status")
+                    val answer = item.optJSONObject("response")
+                        ?.optJSONArray("choices")?.optJSONObject(0)
+                        ?.optJSONObject("message")?.optString("content")
+                    if (queueState == "unknown" ||
+                        (queueState == "expired" && !item.isNull("lastError") && item.optString("lastError").isNotBlank())) {
+                        "Delivery outcome is unknown. Do not resend this message; check the conversation history.\nQueue ID: $foundId"
+                    } else {
+                        "Queue status: $queueState\n${answer.orEmpty()}"
+                    }
+                } else {
+                    pendingQueueUnknown = true
+                    "No queue record was found. The earlier request may have completed or its record may have expired. Check conversation history before resolving; do not resend automatically."
+                }
+            } else if (id.isNotBlank()) {
+                val item = api.getQueued(id)
+                reconcilePendingQueue(item, messageInput.text.toString())
+                val queueState = item.optString("status")
+                val answer = item.optJSONObject("response")
+                    ?.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content")
+                if (queueState == "unknown" ||
+                    (queueState == "expired" && !item.isNull("lastError") && item.optString("lastError").isNotBlank())) {
+                    "Delivery outcome is unknown. Do not resend this message; check the conversation history.\nQueue ID: $id"
+                } else {
+                    "Queue status: $queueState\n${answer.orEmpty()}"
+                }
+            } else {
+                "Queued items:\n${api.listQueued().toString(2)}"
+            }
+        }
+        action("I checked conversation history — resolve unknown delivery") {
+            require(pendingQueueUnknown) {
+                "There is no unknown delivery to resolve. Refresh the queue status first."
+            }
+            pendingQueueId = null
+            pendingQueueKey = null
+            pendingQueueMessage = null
+            pendingQueueUnknown = false
+            "Unknown delivery was resolved locally. Nothing was resent. You may now send a new message."
+        }
+        action("Cancel queued message", capture = { queueIdInput.text.toString().trim() }) { id ->
+            require(id.isNotBlank()) { "Enter a queued message ID." }
+            if (api.cancelQueued(id)) {
+                if (pendingQueueId == id) {
+                    pendingQueueId = null
+                    pendingQueueKey = null
+                    pendingQueueMessage = null
+                    pendingQueueUnknown = false
+                }
+                "Queued message cancelled."
+            } else "This message is no longer queued and cannot be cancelled."
+        }
+
+        val clearPairingButton = Button(this).apply {
             text = "Clear this device's pairing"
             setOnClickListener {
+                if (pendingQueueKey != null) {
+                    status.text = "Cancel or resolve the queued message before clearing this phone's pairing."
+                    return@setOnClickListener
+                }
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Clear local pairing?")
-                    .setMessage("This removes the encrypted credential from this phone. The owner may still need to revoke the device at the bridge.")
+                    .setMessage("This removes the encrypted credential from this phone. It does not cancel messages already queued at the bridge; those may still be delivered. The owner may also need to revoke this device.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
                         BridgeCredentialStore(this@MainActivity).clear()
@@ -155,7 +267,9 @@ class MainActivity : Activity() {
                     }
                     .show()
             }
-        })
+        }
+        actionButtons.add(clearPairingButton)
+        content.addView(clearPairingButton)
         setContentView(ScrollView(this).apply { addView(content) })
         handleOAuthCallback(intent)
     }
@@ -168,6 +282,8 @@ class MainActivity : Activity() {
 
     private fun handleOAuthCallback(callbackIntent: Intent?) {
         val callbackUrl = callbackIntent?.dataString ?: return
+        // Drop the one-time code/state from the Activity's retained launch Intent.
+        setIntent(Intent(this, MainActivity::class.java))
         val accepted = runCatching { OAuthCallbackRouter.dispatch(callbackUrl) }.getOrDefault(false)
         status.text = if (accepted) {
             "Authorization callback received. Secure verification is continuing."
@@ -176,8 +292,31 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun setBusy(busy: Boolean) {
-        if (busy) status.text = "Working…"
+    private fun reconcilePendingQueue(item: org.json.JSONObject, fallbackMessage: String) {
+        val queueState = item.optString("status")
+        val lastError = if (item.isNull("lastError")) "" else item.optString("lastError")
+        val unresolved = queueState in setOf("queued", "processing", "unknown") ||
+            (queueState == "expired" && lastError.isNotBlank())
+        if (unresolved) {
+            pendingQueueUnknown = queueState == "unknown" ||
+                (queueState == "expired" && lastError.isNotBlank())
+            pendingQueueId = item.optString("id")
+            pendingQueueKey = item.optString("idempotencyKey").takeIf { it.isNotBlank() }
+            val queuedMessage = item.optJSONObject("payload")
+                ?.optJSONArray("messages")?.optJSONObject(0)?.optString("content")
+            pendingQueueMessage = queuedMessage?.takeIf { it.isNotBlank() } ?: fallbackMessage
+        } else {
+            pendingQueueId = null
+            pendingQueueKey = null
+            pendingQueueMessage = null
+            pendingQueueUnknown = false
+        }
+    }
+
+    private fun setBusy(value: Boolean) {
+        busy = value
+        actionButtons.forEach { it.isEnabled = !value }
+        if (value) status.text = "Working…"
     }
 
     override fun onDestroy() {

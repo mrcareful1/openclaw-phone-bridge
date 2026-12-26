@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { signRequest } from "../src/request-auth.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
@@ -175,4 +177,149 @@ test("reports Gateway readiness only after a successful /readyz probe", async t 
   const response = await fetch(`http://127.0.0.1:${address.port}/healthz`);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).gateway, "ready");
+});
+
+test("device-authenticated offline outbox supports queue, status and cancellation", async t => {
+  const key = randomBytes(32).toString("base64url");
+  const queued = {
+    id: "123e4567-e89b-12d3-a456-426614174000",
+    deviceId: "device-1",
+    status: "queued",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    expiresAt: Date.now() + 60_000,
+    attempts: 0
+  };
+  let enqueueArgs;
+  const outbox = {
+    async enqueue(args) { enqueueArgs = args; return { ...queued, duplicate: false }; },
+    async list({ deviceId }) { return deviceId === "device-1" ? [queued] : []; },
+    async get({ id, deviceId }) {
+      return id === queued.id && deviceId === "device-1"
+        ? { ...queued, payload: { messages: [{ role: "user", content: "hello" }] } }
+        : null;
+    },
+    async cancel({ id, deviceId }) { return id === queued.id && deviceId === "device-1"; },
+    async purgeTerminal() { return 0; }
+  };
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice(id) { return id === "device-1" ? { id, key } : null; },
+      async listDevices() { return []; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager: {
+      requestPairing() { return {}; },
+      approvePairing() { return { ok: false }; }
+    },
+    ownerToken,
+    offlineOutbox: outbox
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const base = `http://127.0.0.1:${address.port}`;
+
+  async function signedRequest(method, pathname, body = "") {
+    const timestamp = Date.now();
+    const nonce = randomBytes(24).toString("base64url");
+    const signature = signRequest({ key, method, path: pathname, timestamp, nonce, body });
+    return fetch(base + pathname, {
+      method,
+      headers: {
+        "x-bridge-device": "device-1",
+        "x-bridge-timestamp": String(timestamp),
+        "x-bridge-nonce": nonce,
+        "x-bridge-signature": signature,
+        ...(body ? { "content-type": "application/json" } : {})
+      },
+      ...(body ? { body } : {})
+    });
+  }
+
+  const body = JSON.stringify({
+    idempotencyKey: "i".repeat(43),
+    payload: { messages: [{ role: "user", content: "hello offline" }] }
+  });
+  const accepted = await signedRequest("POST", "/v1/offline/outbox", body);
+  assert.equal(accepted.status, 202);
+  assert.equal(enqueueArgs.deviceId, "device-1");
+  assert.equal(enqueueArgs.payload.model, "openclaw/default");
+  assert.equal(enqueueArgs.payload.messages[0].content, "hello offline");
+
+  const list = await signedRequest("GET", "/v1/offline/outbox");
+  assert.equal(list.status, 200);
+  assert.equal((await list.json()).items.length, 1);
+
+  const item = await signedRequest("GET", `/v1/offline/outbox/${queued.id}`);
+  assert.equal(item.status, 200);
+  assert.equal((await item.json()).payload.messages[0].content, "hello");
+
+  const cancelled = await signedRequest("DELETE", `/v1/offline/outbox/${queued.id}`);
+  assert.equal(cancelled.status, 200);
+  assert.deepEqual(await cancelled.json(), { ok: true });
+
+  const purgeDenied = await fetch(`${base}/v1/offline/outbox/purge`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+  });
+  assert.equal(purgeDenied.status, 401);
+  const purgeAllowed = await fetch(`${base}/v1/offline/outbox/purge`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${ownerToken}` },
+    body: "{}"
+  });
+  assert.equal(purgeAllowed.status, 200);
+  assert.deepEqual(await purgeAllowed.json(), { removed: 0 });
+});
+
+test("offline outbox rejects unsafe payloads and unauthenticated callers", async t => {
+  const payload = { messages: [{ role: "user", content: "offline" }] };
+  const key = randomBytes(32).toString("base64url");
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice(id) { return id === "device-1" ? { id, key } : null; },
+      async listDevices() { return []; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager: {
+      requestPairing() { return {}; },
+      approvePairing() { return { ok: false }; }
+    },
+    ownerToken,
+    offlineOutbox: {
+      async enqueue() { throw new Error("should_not_enqueue"); },
+      async list() { return []; },
+      async get() { return null; },
+      async cancel() { return false; },
+      async purgeTerminal() { return 0; }
+    }
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const url = `http://127.0.0.1:${address.port}/v1/offline/outbox`;
+  const unauthenticated = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idempotencyKey: "i".repeat(43), payload })
+  });
+  assert.equal(unauthenticated.status, 401);
+
+  const body = JSON.stringify({
+    idempotencyKey: "i".repeat(43),
+    payload: { messages: [{ role: "tool", content: "untrusted tool result" }] }
+  });
+  const timestamp = Date.now();
+  const nonce = randomBytes(24).toString("base64url");
+  const signature = signRequest({ key, method: "POST", path: "/v1/offline/outbox", timestamp, nonce, body });
+  const rejected = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-bridge-device": "device-1",
+      "x-bridge-timestamp": String(timestamp),
+      "x-bridge-nonce": nonce,
+      "x-bridge-signature": signature
+    },
+    body
+  });
+  assert.equal(rejected.status, 400);
 });

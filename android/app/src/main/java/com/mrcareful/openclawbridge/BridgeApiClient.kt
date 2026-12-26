@@ -1,6 +1,9 @@
 package com.mrcareful.openclawbridge
 
+import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
+import java.security.SecureRandom
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -10,6 +13,35 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
     private val baseUrl = URL("http://127.0.0.1:18790/")
 
     data class PairingChallenge(val requestId: String, val pairingCode: String)
+    data class OfflineQueueReceipt(
+        val id: String,
+        val status: String,
+        val idempotencyKey: String,
+        val duplicate: Boolean
+    )
+
+    class OfflineQueueSubmissionException(
+        val idempotencyKey: String,
+        cause: Throwable
+    ) : IllegalStateException(
+        "Queue submission outcome is uncertain. Refresh the queue before retrying.",
+        cause
+    )
+
+    private val secureRandom = SecureRandom()
+
+    fun createQueueIdempotencyKey(): String {
+        val bytes = ByteArray(32)
+        secureRandom.nextBytes(bytes)
+        return try {
+            Base64.encodeToString(
+                bytes,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            )
+        } finally {
+            bytes.fill(0)
+        }
+    }
 
     fun requestPairing(name: String): PairingChallenge {
         require(name.isNotBlank() && name.length <= 80)
@@ -79,6 +111,57 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         return result.optJSONArray("choices")?.optJSONObject(0)
             ?.optJSONObject("message")?.optString("content")
             ?.takeIf { it.isNotBlank() } ?: result.toString()
+    }
+
+    fun queueChat(message: String, idempotencyKey: String = createQueueIdempotencyKey()): OfflineQueueReceipt {
+        require(message.isNotBlank() && message.length <= 8_000)
+        require(idempotencyKey.matches(Regex("^[A-Za-z0-9_-]{16,128}$")))
+        val saved = store.load() ?: error("This phone is not paired")
+        val payload = JSONObject()
+            .put("model", "openclaw/default")
+            .put("messages", JSONArray().put(
+                JSONObject().put("role", "user").put("content", message)
+            ))
+        val body = JSONObject()
+            .put("idempotencyKey", idempotencyKey)
+            .put("payload", payload)
+            .toString().toByteArray(Charsets.UTF_8)
+        val result = try {
+            signedRequest("POST", "/v1/offline/outbox", body, saved)
+        } catch (error: Exception) {
+            throw OfflineQueueSubmissionException(idempotencyKey, error)
+        }
+        val id = result.optString("id")
+        val status = result.optString("status")
+        require(id.matches(Regex("^[0-9a-f-]{36}$")) &&
+            status in setOf("queued", "processing", "delivered", "unknown", "failed", "cancelled", "expired")) {
+            "Bridge returned an invalid offline queue receipt"
+        }
+        return OfflineQueueReceipt(
+            id = id,
+            status = status,
+            idempotencyKey = idempotencyKey,
+            duplicate = result.optBoolean("duplicate")
+        )
+    }
+
+    fun listQueued(): JSONArray {
+        val saved = store.load() ?: error("This phone is not paired")
+        return signedRequest("GET", "/v1/offline/outbox", ByteArray(0), saved)
+            .optJSONArray("items") ?: JSONArray()
+    }
+
+    fun getQueued(id: String): JSONObject {
+        require(id.matches(Regex("^[0-9a-f-]{36}$")))
+        val saved = store.load() ?: error("This phone is not paired")
+        return signedRequest("GET", "/v1/offline/outbox/$id", ByteArray(0), saved)
+    }
+
+    fun cancelQueued(id: String): Boolean {
+        require(id.matches(Regex("^[0-9a-f-]{36}$")))
+        val saved = store.load() ?: error("This phone is not paired")
+        return signedRequest("DELETE", "/v1/offline/outbox/$id", ByteArray(0), saved)
+            .optBoolean("ok")
     }
 
     private fun postPublic(path: String, payload: JSONObject): JSONObject {

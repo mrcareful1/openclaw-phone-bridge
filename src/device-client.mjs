@@ -60,38 +60,7 @@ export function createBridgeDeviceClient({
     return data;
   }
 
-  return Object.freeze({
-    async requestPairing(name) {
-      if (typeof name !== "string" || !name.trim() || name.length > 80) {
-        throw new TypeError("Device name must contain 1–80 characters.");
-      }
-      const result = await post("/v1/pairing/request", { name: name.trim() });
-      if (typeof result.requestId !== "string" || !/^\d{8}$/u.test(result.pairingCode)) {
-        throw new Error("Bridge returned an invalid pairing challenge.");
-      }
-      return { requestId: result.requestId, pairingCode: result.pairingCode, expiresAt: result.expiresAt };
-    },
-
-    async claimPairing({ requestId, pairingCode }) {
-      if (typeof requestId !== "string" || !requestId || !/^\d{8}$/u.test(pairingCode)) {
-        throw new TypeError("A pairing request ID and eight-digit code are required.");
-      }
-      const result = await post("/v1/pairing/claim", { requestId, pairingCode });
-      if (!result.ok || !result.device?.id || !KEY_PATTERN.test(result.credential || "")) {
-        throw new Error("Pairing claim response is invalid.");
-      }
-      await credentialStore.setCredential({
-        deviceId: result.device.id,
-        credential: result.credential
-      });
-      return { device: result.device };
-    },
-
-    async clearCredential() {
-      await credentialStore.deleteCredential();
-    },
-
-    async request({ method, path, body = "" }) {
+  const authenticatedRequest = async ({ method, path, body = "" }) => {
       if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
           typeof path !== "string" || !path.startsWith("/v1/") ||
           /[\r\n?#]/u.test(path) || typeof body !== "string") {
@@ -131,6 +100,86 @@ export function createBridgeDeviceClient({
       const data = await response.json().catch(() => ({ error: "invalid_server_response" }));
       if (!response.ok) throw new Error(data.error || `Bridge request failed (${response.status}).`);
       return data;
+      };
+
+  return Object.freeze({
+    async requestPairing(name) {
+      if (typeof name !== "string" || !name.trim() || name.length > 80) {
+        throw new TypeError("Device name must contain 1–80 characters.");
+      }
+      const result = await post("/v1/pairing/request", { name: name.trim() });
+      if (typeof result.requestId !== "string" || !/^\d{8}$/u.test(result.pairingCode)) {
+        throw new Error("Bridge returned an invalid pairing challenge.");
+      }
+      return { requestId: result.requestId, pairingCode: result.pairingCode, expiresAt: result.expiresAt };
+    },
+
+    async claimPairing({ requestId, pairingCode }) {
+      if (typeof requestId !== "string" || !requestId || !/^\d{8}$/u.test(pairingCode)) {
+        throw new TypeError("A pairing request ID and eight-digit code are required.");
+      }
+      const result = await post("/v1/pairing/claim", { requestId, pairingCode });
+      if (!result.ok || !result.device?.id || !KEY_PATTERN.test(result.credential || "")) {
+        throw new Error("Pairing claim response is invalid.");
+      }
+      await credentialStore.setCredential({
+        deviceId: result.device.id,
+        credential: result.credential
+      });
+      return { device: result.device };
+    },
+
+    async clearCredential() {
+      await credentialStore.deleteCredential();
+    },
+
+    createQueueIdempotencyKey() {
+      return bytesToBase64Url(cryptoImpl.getRandomValues(new Uint8Array(32)));
+    },
+
+    async queueChat({ messages, temperature, max_tokens, top_p, idempotencyKey } = {}) {
+      const key = idempotencyKey || bytesToBase64Url(cryptoImpl.getRandomValues(new Uint8Array(32)));
+      if (!/^[A-Za-z0-9_-]{16,128}$/u.test(key)) {
+        throw new TypeError("Offline queue idempotency key is invalid.");
+      }
+      const payload = { model: "openclaw/default", messages };
+      if (temperature !== undefined) payload.temperature = temperature;
+      if (max_tokens !== undefined) payload.max_tokens = max_tokens;
+      if (top_p !== undefined) payload.top_p = top_p;
+      try {
+        const result = await authenticatedRequest({
+          method: "POST",
+          path: "/v1/offline/outbox",
+          body: JSON.stringify({ idempotencyKey: key, payload })
+        });
+        return { ...result, idempotencyKey: key };
+      } catch (cause) {
+        const error = new Error(cause?.message || "Offline queue submission failed.", { cause });
+        error.idempotencyKey = key;
+        throw error;
+      }
+    },
+
+    async listQueued() {
+      return authenticatedRequest({ method: "GET", path: "/v1/offline/outbox" });
+    },
+
+    async getQueued(id) {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
+        throw new TypeError("Offline queue item ID is invalid.");
+      }
+      return authenticatedRequest({ method: "GET", path: `/v1/offline/outbox/${id}` });
+    },
+
+    async cancelQueued(id) {
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
+        throw new TypeError("Offline queue item ID is invalid.");
+      }
+      return authenticatedRequest({ method: "DELETE", path: `/v1/offline/outbox/${id}` });
+    },
+
+    async request(options) {
+      return authenticatedRequest(options);
     }
   });
 }
