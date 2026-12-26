@@ -247,6 +247,18 @@ A provider adapter does not receive unrestricted account credentials or an arbit
 
 The runtime accepts only trusted adapters shipped with the app; it is not an arbitrary downloaded-plugin execution environment. No concrete connector adapter is registered yet, so these safeguards are runtime infrastructure rather than a connected Gmail, WhatsApp, Calendar, Drive, social, or payments integration. A real connector must use the provider's official API and identity verification before it can be added to the registry.
 
+## Offline assistant message queue
+
+The Android device client can explicitly queue a text-only chat request while the local Gateway is unavailable. The bridge persists it in an AES-256-GCM encrypted outbox using an HKDF-derived key separated from the device-vault key.
+
+- Queue submissions are device-HMAC authenticated, idempotency-key deduplicated, bounded to 64 KiB, limited per device and globally, and expire after 24 hours by default (maximum seven days).
+- A loopback-only worker waits for Gateway readiness, then dispatches queued requests sequentially. The worker forwards the idempotency key but does not assume the Gateway honors it.
+- Successful JSON responses are encrypted in the outbox and can be retrieved by the paired device. Queued work can be cancelled before dispatch.
+- If the process restarts during dispatch, or the network/server outcome is ambiguous, the item becomes **unknown**. It is never automatically retried, because the Gateway may already have processed it and a retry could duplicate the conversation.
+- Definitive client rejections are marked failed. Expired and terminal records can only be pruned by the owner after the retention window. The queue fails closed rather than silently dropping older work when full.
+
+This is an explicit queue, not an automatic fallback after a chat request times out. The caller should queue deliberately when it wants delivery later; a direct request with an ambiguous result must not be resent automatically.
+
 ### Provider-specific native OAuth constraints
 
 The generic app-owned callback is not automatically compatible with every provider. Provider registration and redirect rules must be checked before implementing an adapter:
