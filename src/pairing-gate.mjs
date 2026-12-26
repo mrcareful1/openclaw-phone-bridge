@@ -1,8 +1,8 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
-function token() {
+function digest(value) {\n  return createHash("sha256").update(value).digest();\n}\n\nfunction token() {
   return randomBytes(32).toString("base64url");
 }
 
@@ -35,7 +35,7 @@ export class PairingGate {
     const expiresAt = this.now() + this.#ttl;
     this.#pending.set(deviceId, {
       deviceId, deviceName, publicKeyFingerprint,
-      challengeHash: Buffer.from(challenge), expiresAt
+      challengeHash: digest(challenge), expiresAt
     });
     return { status: "pending_owner_approval", challenge, expiresAt };
   }
@@ -49,7 +49,7 @@ export class PairingGate {
       return { status: "expired" };
     }
     if (typeof challenge !== "string") return { status: "invalid_challenge" };
-    const candidate = Buffer.from(challenge);
+    const candidate = digest(challenge);
     if (candidate.length !== item.challengeHash.length ||
         !timingSafeEqual(candidate, item.challengeHash)) {
       return { status: "invalid_challenge" };
