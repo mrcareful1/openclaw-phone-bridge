@@ -59,6 +59,7 @@ No Gateway token, model credential, WhatsApp session, customer message, or perso
 
 ## Provider risks and limitations
 
+- Altare's public pricing page and the free-package help page currently agree on 4 GiB RAM, 125% CPU and 15 GiB disk, but a separate documentation plans page has shown a conflicting 6 GB / 150% CPU / 10 GB figure. Treat the console's actual Always Free allocation as authoritative and stop if it differs from the reviewed budget; do not assume the larger figure.
 - Altare's free plan has no uptime SLA. Its terms allow resource limits, pauses or moves for unreasonable load, and permit changes to the free package.
 - Free resources are shared, not dedicated. The provider documents 1.25 shared CPU cores.
 - The free plan has one app/server slot. Additional resources, extra ports, paid plans and usage billing must remain disabled.
