@@ -32,6 +32,7 @@ const action = {
 test("approval is durable, argument-bound, one-time, and records no raw arguments", async t => {
   const { journal, filePath } = await fixture(t);
   const issued = await journal.issue(action);
+  await assert.rejects(journal.issue({ ...action, approvalId: issued.approvalId }), /already been used/u);
   assert.equal((await journal.verify()).valid, true);
   const raw = await readFile(filePath, "utf8");
   assert.equal(raw.includes("person@example.com"), false);
@@ -48,7 +49,7 @@ test("approval is durable, argument-bound, one-time, and records no raw argument
 test("approval expires and cannot be consumed after its deadline", async t => {
   const { journal, advance } = await fixture(t);
   const issued = await journal.issue({ ...action, ttlMs: 1000 });
-  advance(1001);
+  advance(1000);
   await assert.rejects(journal.consume({ ...action, approvalId: issued.approvalId }), /expired/u);
 });
 
