@@ -10,3 +10,4 @@ node_modules/
 .openclaw/
 .openclaw-state/
 coverage/
+.bridge-state/
