@@ -129,4 +129,47 @@ class OAuthHttpsTransportTest {
         } catch (_: IllegalArgumentException) {}
     }
 
+    @Test fun publicTokenClientExchangesCodeWithPkceAndNoClientSecret() {
+        val fake = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"),
+            responseBody = """{"access_token":"synthetic-access","token_type":"Bearer","refresh_token":"synthetic-refresh","expires_in":3600,"scope":"profile.read,profile.email"}""".toByteArray()
+        )
+        val client = PublicOAuthTokenClient(
+            OAuthHttpsTransport(connectionFactory = { fake })
+        )
+        val token = client.exchangeCode(
+            "https://oauth.example.test/token",
+            OAuthPkceTransactions.TokenExchangeRequest(
+                "synthetic-code", "synthetic-verifier", "openclawbridge://oauth/callback", "public-client"
+            )
+        )
+        val body = fake.sentBody.toString("UTF-8")
+        assertEquals("synthetic-access", token.accessToken)
+        assertEquals("synthetic-refresh", token.refreshToken)
+        assertEquals(3600L, token.expiresInSeconds)
+        assertEquals(listOf("profile.read", "profile.email"), token.grantedScopes)
+        assertTrue(body.contains("code_verifier=synthetic-verifier"))
+        assertTrue(body.contains("grant_type=authorization_code"))
+        assertFalse(body.contains("client_secret"))
+    }
+
+    @Test fun tokenClientRejectsIncompleteOrInvalidTokenResponses() {
+        val fake = FakeHttpsConnection(
+            URL("https://oauth.example.test/token"),
+            responseBody = """{"token_type":"Bearer"}""".toByteArray()
+        )
+        val client = PublicOAuthTokenClient(
+            OAuthHttpsTransport(connectionFactory = { fake })
+        )
+        try {
+            client.exchangeCode(
+                "https://oauth.example.test/token",
+                OAuthPkceTransactions.TokenExchangeRequest(
+                    "code", "verifier", "openclawbridge://oauth/callback", "client"
+                )
+            )
+            fail("Missing access token must be rejected")
+        } catch (_: SecurityException) {}
+    }
+
 }
