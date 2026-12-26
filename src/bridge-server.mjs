@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { verifyRequestDurable } from "./durable-request-auth.mjs";
+import { OWNER_UI_HTML } from "./owner-ui.mjs";
 
 const HOST = "127.0.0.1";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -145,6 +146,16 @@ export function createBridgeServer({
       if (url.search || url.hash) return json(response, 400, { error: "query_or_fragment_not_allowed" });
       const rawBody = await readBody(request, maxBodyBytes);
 
+      if (request.method === "GET" && url.pathname === "/owner") {
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "x-content-type-options": "nosniff"
+        });
+        return response.end(OWNER_UI_HTML);
+      }
+
       if (request.method === "GET" && url.pathname === "/healthz") {
         return json(response, 200, { ok: true, service: "openclaw-phone-bridge", gateway: "not_connected" });
       }
@@ -169,6 +180,23 @@ export function createBridgeServer({
         }
         const body = parseJson(rawBody);
         const result = await pairingManager.approvePairing({
+          requestId: body.requestId
+        });
+        return json(response, result.ok ? 200 : 403, result);
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/pairing/reject") {
+        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
+          return json(response, 401, { error: "owner_authentication_required" });
+        }
+        const body = parseJson(rawBody);
+        const rejected = pairingManager.rejectPairing({ requestId: body.requestId });
+        return json(response, rejected ? 200 : 404, { ok: rejected });
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/pairing/claim") {
+        const body = parseJson(rawBody);
+        const result = pairingManager.claimCredential({
           requestId: body.requestId,
           pairingCode: body.pairingCode
         });
