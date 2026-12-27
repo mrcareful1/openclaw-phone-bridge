@@ -1,0 +1,84 @@
+# Altare deployment design — candidate, not approved
+
+Checked: 2026-12-27
+Status: design only. No cloud account, app, container, credential or personal data has been created or deployed.
+
+## Objective
+
+Host one persistent OpenClaw Gateway and its private bridge on a free-first service, while giving the owner's Android phone a secure HTTPS route to the bridge without exposing the Gateway's operator token or raw WebSocket port.
+
+## Findings that shape the design
+
+- Altare Always Free includes private networking between apps on the same team. Apps receive private `.internal` names; access controls can restrict source app, destination app and port.
+- Each app starts with one public port. Additional public ports cost bolts on Always Free and are out of scope.
+- Altare Mesh is documented for a laptop, server or CI runner and requires the `altr` CLI plus administrator privileges to create a WireGuard interface. The reviewed official documentation does not establish an Android mobile client. Do not rely on Mesh for the owner's phone.
+- Docker Apps can run a public image, accept environment variables, and preserve a configured data folder across image redeploys. Only `linux/amd64` images are supported. The console image check reports digest, size, exposed ports and runtime user.
+- The official OpenClaw image uses the non-root `node` user, starts through `tini` and `docker-entrypoint.mjs`, and defaults to `node openclaw.mjs gateway`. Its state, workspace and auth-profile secret directories must be persisted separately.
+- OpenClaw's Gateway supports a loopback listener and token/password auth. The OpenAI-compatible chat-completions endpoint is disabled by default and is full operator access; it must remain private and the Gateway token must never reach the phone.
+
+## Preferred topology to prototype
+
+One Docker App, one public HTTPS port:
+
+`Android companion -> Altare HTTPS edge -> authenticated Bridge API -> loopback OpenClaw Gateway`
+
+Within the container:
+
+- OpenClaw Gateway listens only on `127.0.0.1:18789`, with a random Gateway token held only by the server process.
+- Bridge API listens on the app's assigned `PORT` and is the only service receiving public traffic.
+- The bridge validates per-device HMAC-SHA256 signatures, timestamps and durable one-time nonces before it accepts a request.
+- The bridge forwards only the deliberately supported chat operation to the Gateway over loopback. It never returns the Gateway token or exposes arbitrary Gateway RPC.
+- Owner pairing and device management require a separate high-entropy owner token. Device pairing is explicit, short-lived, rate-limited and owner-approved.
+- The Gateway's native WebSocket port, Control UI, raw `/v1/*` API and admin RPC are not publicly routed.
+- The app's durable data folder contains distinct local-disk subdirectories for OpenClaw config/state, workspace, auth-profile secret material, and encrypted bridge device/replay state. Keep a single Gateway process per state volume.
+
+This topology avoids buying another public port and avoids relying on an Android Mesh client. It uses the existing custom Android app's signed HTTP API rather than claiming that the official OpenClaw Android companion can connect through this bridge.
+
+## Required code changes before a deployment image can be built
+
+1. Replace the bridge's hard-coded loopback bind with a configuration that defaults to loopback and permits a non-loopback bind only when an explicit production mode and trusted HTTPS edge configuration are present.
+2. Replace its loopback-only Host-header check with a strict configured public-host allowlist. Reject unexpected Host, Origin, forwarded-protocol and forwarded-host values.
+3. Verify Altare's actual edge headers and HTTPS enforcement from official documentation and a synthetic deployment. Never trust arbitrary client-supplied `X-Forwarded-*` values.
+4. Add per-IP and per-device rate limits to unauthenticated pairing requests, pairing claims, owner login attempts and chat requests. Bound pending requests, body sizes, response sizes, request durations and concurrent work.
+5. Require same-origin protections for the owner console and use a CSRF-resistant owner authentication flow. Keep tokens in memory only; add short idle expiry and explicit logout.
+6. Make bridge pairing/replay/device state durable and safe across restarts. Keep it single-process; use atomic writes and restrictive file permissions.
+7. Ensure chat forwarding accepts only the intended schema and never arbitrary upstream URLs, arbitrary Gateway paths, arbitrary headers, model overrides or streaming until separately reviewed.
+8. Add a minimal supervisor that starts Gateway and bridge, propagates signals, restarts neither in a loop, reports readiness only when both are ready, and exits safely if either critical service fails.
+9. Build from the exact official OpenClaw image digest checked by Altare, pin it immutably, and keep automatic updates disabled. No `latest` tag in production.
+10. Run static tests, container tests, synthetic HTTPS/Android API tests, restart/redeploy persistence tests, backup/restore tests and security scans before any real credential is entered.
+
+## Security notes
+
+- The chat-completions API is a full-operator surface. Its Gateway token is a server-side secret. The bridge is a narrow policy enforcement layer, not a substitute for native Gateway authentication.
+- Do not enable OpenClaw trusted-proxy auth for this design. The bridge uses the Gateway's normal token auth locally; no external client should authenticate directly to the Gateway.
+- HTTPS at the provider edge is necessary but not sufficient. The bridge must authenticate each phone request, validate its origin/transport, rate-limit abuse and never log secrets or message bodies.
+- Use a random per-deployment Gateway token, owner token, device-store key and replay-store key. Keep them in encrypted provider environment variables and never commit them.
+- Treat all OpenClaw state, auth profiles, bridge keys and backups as credentials.
+- Do not store SQLite/WAL data in object storage, network filesystems or a remote database mount.
+- Keep the app in the lowest-risk region that is actually included on Always Free; do not assume region availability or latency from the marketing page.
+
+## Explicitly not in scope
+
+- No direct public Gateway port or unauthenticated WebSocket.
+- No public Control UI.
+- No API token purchase, paid model plan, payment card, bolts, paid upgrade or usage billing.
+- No WhatsApp, Gmail, social, customer or business data migration in the first deployment.
+- No automatic device approval, broad admin tool access or arbitrary bridge-to-Gateway passthrough.
+- No production deployment until the owner approves after all technical gates pass.
+
+## Owner-only prerequisite
+
+Free-account mobile verification must be completed by the owner in Altare's official mobile app. This cannot be impersonated or bypassed by ChatGPT. No terminal or copy/paste task is required from the owner. The only owner step should be account signup and the provider's own verification/approval flow; all repository, build, configuration and test work remains on the engineering side.
+
+## References
+
+- Altare plans: https://docs.altare.gg/platform/plans
+- Altare resources: https://docs.altare.gg/platform/resources
+- Altare Docker Apps: https://docs.altare.gg/apps/docker
+- Altare Private Networking: https://docs.altare.gg/networking
+- Altare Mesh: https://docs.altare.gg/networking/mesh
+- Altare HTTPS and WebSockets: https://docs.altare.gg/platform/connecting
+- OpenClaw Docker: https://docs.openclaw.ai/docker
+- OpenClaw Docker storage: https://docs.openclaw.ai/install/docker/networking-and-storage
+- OpenClaw Gateway security: https://docs.openclaw.ai/gateway/security/network-exposure
+- OpenClaw Chat Completions: https://docs.openclaw.ai/gateway/openai-http-api
