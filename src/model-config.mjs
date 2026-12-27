@@ -1,0 +1,44 @@
+import { randomUUID } from "node:crypto";
+import { link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const DEFAULT_MODEL = "groq/openai/gpt-oss-120b";
+
+/**
+ * Create a first-run Groq model config only after the owner has explicitly
+ * attested that Global Zero Data Retention is enabled. Existing config is
+ * never edited or replaced.
+ */
+export async function ensureGroqModelConfig({ stateDir, groqApiKey, zdrConfirmed }) {
+  if (!groqApiKey) return { configured: false, reason: "no_provider_key" };
+  if (zdrConfirmed !== "1") return { configured: false, reason: "zdr_not_confirmed" };
+
+  await mkdir(stateDir, { recursive: true, mode: 0o700 });
+  const configPath = path.join(stateDir, "openclaw.json");
+  try {
+    await readFile(configPath);
+    return { configured: false, reason: "existing_config_preserved" };
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+
+  const temporaryPath = path.join(stateDir, `.openclaw-config-${randomUUID()}.tmp`);
+  const config = {
+    gateway: { mode: "local" },
+    agents: { defaults: { model: { primary: DEFAULT_MODEL } } }
+  };
+  try {
+    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\\n`, {
+      encoding: "utf8", mode: 0o600, flag: "wx"
+    });
+    try {
+      await link(temporaryPath, configPath);
+    } catch (error) {
+      if (error?.code === "EEXIST") return { configured: false, reason: "existing_config_preserved" };
+      throw error;
+    }
+    return { configured: true, model: DEFAULT_MODEL };
+  } finally {
+    await unlink(temporaryPath).catch(() => {});
+  }
+}
