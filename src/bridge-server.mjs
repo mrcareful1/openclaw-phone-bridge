@@ -110,6 +110,18 @@ export function createBridgeServer({
     bucket.count += 1;
     return true;
   }
+  function requireOwner(request, response) {
+    const bucket = `owner-auth:${request.socket.remoteAddress || "unknown"}`;
+    if (!allowRate(bucket, 30, 60_000)) {
+      json(response, 429, { error: "owner_authentication_rate_limited" });
+      return false;
+    }
+    if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
+      json(response, 401, { error: "owner_authentication_required" });
+      return false;
+    }
+    return true;
+  }
   let gatewayEndpoint = null;
   if (gatewayUrl !== undefined || gatewayToken !== undefined) {
     let parsed;
@@ -227,16 +239,12 @@ export function createBridgeServer({
 
 
       if (request.method === "GET" && url.pathname === "/v1/pairing/pending") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        if (!requireOwner(request, response)) return;
         return json(response, 200, { pending: pairingManager.listPending() });
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/approve") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        if (!requireOwner(request, response)) return;
         const body = parseJson(rawBody);
         const result = await pairingManager.approvePairing({
           requestId: body.requestId
@@ -245,9 +253,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/reject") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        if (!requireOwner(request, response)) return;
         const body = parseJson(rawBody);
         const rejected = pairingManager.rejectPairing({ requestId: body.requestId });
         return json(response, rejected ? 200 : 404, { ok: rejected });
@@ -266,9 +272,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/devices/revoke") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        if (!requireOwner(request, response)) return;
         if (typeof deviceStore.revokeDevice !== "function") {
           return json(response, 501, { error: "device_revocation_unavailable" });
         }
@@ -278,9 +282,7 @@ export function createBridgeServer({
       }
 
       if (request.method === "GET" && url.pathname === "/v1/devices") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        if (!requireOwner(request, response)) return;
         return json(response, 200, { devices: await deviceStore.listDevices() });
       }
 
