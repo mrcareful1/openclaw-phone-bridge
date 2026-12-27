@@ -9,8 +9,9 @@ const DEFAULT_MODEL = "groq/openai/gpt-oss-120b";
  * attested that Global Zero Data Retention is enabled. Existing config is
  * never edited or replaced.
  */
-export async function ensureGroqModelConfig({ stateDir, groqApiKey, zdrConfirmed }) {
+export async function ensureGroqModelConfig({ stateDir, groqApiKey, freePlanConfirmed, zdrConfirmed }) {
   if (!groqApiKey) return { configured: false, reason: "no_provider_key" };
+  if (freePlanConfirmed !== "1") return { configured: false, reason: "free_plan_not_confirmed" };
   if (zdrConfirmed !== "1") return { configured: false, reason: "zdr_not_confirmed" };
 
   await mkdir(stateDir, { recursive: true, mode: 0o700 });
@@ -46,6 +47,6 @@ export async function ensureGroqModelConfig({ stateDir, groqApiKey, zdrConfirmed
 /** Never pass a Groq key to the Gateway unless the owner attests to Global ZDR. */
 export function gateGroqEnvironment(environment) {
   const gated = { ...environment };
-  if (gated.GROQ_ZDR_CONFIRMED !== "1") delete gated.GROQ_API_KEY;
+  if (gated.GROQ_FREE_PLAN_CONFIRMED !== "1" || gated.GROQ_ZDR_CONFIRMED !== "1") delete gated.GROQ_API_KEY;
   return gated;
 }
