@@ -25,8 +25,8 @@ const modelConfig = await ensureGroqModelConfig({
 });
 if (modelConfig.configured) {
   process.stdout.write(`Owner-approved Groq Free model configured: ${modelConfig.model}.\n`);
-} else if (process.env.GROQ_API_KEY && modelConfig.reason === "zdr_not_confirmed") {
-  process.stderr.write("Groq key is present but model use is disabled until Global ZDR is confirmed.\n");
+} else if (process.env.GROQ_API_KEY && modelConfig.reason !== "existing_config_preserved") {
+  process.stderr.write("Groq key is present but model use is disabled until the Free plan and Global ZDR are confirmed.\n");
 }
 let stopping = false;
 let exitResolve;
