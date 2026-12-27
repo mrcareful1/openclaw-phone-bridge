@@ -9,14 +9,15 @@ test("Groq model config is not created without an API key or explicit ZDR confir
   const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   assert.deepEqual(await ensureGroqModelConfig({ stateDir }), { configured: false, reason: "no_provider_key" });
-  assert.deepEqual(await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key" }), { configured: false, reason: "zdr_not_confirmed" });
+  assert.deepEqual(await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key" }), { configured: false, reason: "free_plan_not_confirmed" });
+  assert.deepEqual(await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", freePlanConfirmed: "1" }), { configured: false, reason: "zdr_not_confirmed" });
   await assert.rejects(readFile(path.join(stateDir, "openclaw.json")), { code: "ENOENT" });
 });
 
 test("Groq Free model config is created with owner ZDR confirmation and restrictive permissions", async t => {
   const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
-  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", zdrConfirmed: "1" });
+  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", freePlanConfirmed: "1", zdrConfirmed: "1" });
   assert.deepEqual(result, { configured: true, model: "groq/openai/gpt-oss-120b" });
   const configPath = path.join(stateDir, "openclaw.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
@@ -42,7 +43,9 @@ test("Groq API key is withheld from the Gateway unless ZDR is explicitly confirm
   const denied = gateGroqEnvironment(original);
   assert.equal(denied.GROQ_API_KEY, undefined);
   assert.equal(denied.OTHER_SETTING, "keep");
-  const allowed = gateGroqEnvironment({ ...original, GROQ_ZDR_CONFIRMED: "1" });
+  const zdrOnly = gateGroqEnvironment({ ...original, GROQ_ZDR_CONFIRMED: "1" });
+  assert.equal(zdrOnly.GROQ_API_KEY, undefined);
+  const allowed = gateGroqEnvironment({ ...original, GROQ_FREE_PLAN_CONFIRMED: "1", GROQ_ZDR_CONFIRMED: "1" });
   assert.equal(allowed.GROQ_API_KEY, "private-test-key");
   assert.equal(original.GROQ_API_KEY, "private-test-key");
 });
