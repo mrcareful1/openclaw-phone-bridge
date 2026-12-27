@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { ensureGroqModelConfig } from "../src/model-config.mjs";
+import { ensureGroqModelConfig, gateGroqEnvironment } from "../src/model-config.mjs";
 
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN;
 const gatewayPort = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789);
@@ -14,10 +14,7 @@ if (process.env.ALTARE !== "1" || !process.env.SERVER_PORT || !process.env.ALTAR
   throw new Error("This production stack requires the verified Altare Docker App environment.");
 }
 
-const env = { ...process.env, OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
-if (process.env.GROQ_ZDR_CONFIRMED !== "1") {
-  delete env.GROQ_API_KEY;
-}
+const env = { ...gateGroqEnvironment(process.env), OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
 const modelConfig = await ensureGroqModelConfig({
   stateDir: process.env.OPENCLAW_STATE_DIR || "/data/openclaw",
   groqApiKey: process.env.GROQ_API_KEY,
