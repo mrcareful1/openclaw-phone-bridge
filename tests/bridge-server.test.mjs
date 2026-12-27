@@ -4,7 +4,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
-function setup(maxBodyBytes = 64 * 1024) {
+function setup(maxBodyBytes = 64 * 1024, options = {}) {
   const pending = new Map();
   const approvedRequests = new Map();
   let approved = false;
@@ -40,7 +40,8 @@ function setup(maxBodyBytes = 64 * 1024) {
     replayStore: { async claimNonce() { return { ok: true }; } },
     pairingManager,
     ownerToken,
-    maxBodyBytes
+    maxBodyBytes,
+    ...options
   });
   return { bridge, setApproved: value => { approved = value; } };
 }
@@ -175,4 +176,79 @@ test("reports Gateway readiness only after a successful /readyz probe", async t 
   const response = await fetch(`http://127.0.0.1:${address.port}/healthz`);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).gateway, "ready");
+});
+
+
+test("public mode requires an explicit HTTPS origin and binds only when configured", async t => {
+  assert.throws(() => createBridgeServer({
+    deviceStore: { async getDevice() { return null; }, async listDevices() { return []; } },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager: { requestPairing() {}, approvePairing() {} },
+    ownerToken,
+    bindHost: "0.0.0.0"
+  }), /publicOrigin/u);
+
+  const { bridge } = setup(64 * 1024, {
+    bindHost: "0.0.0.0",
+    publicOrigin: "https://bridge-test.go.altare.global"
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  assert.equal(address.host, "0.0.0.0");
+  const url = `http://127.0.0.1:${address.port}/healthz`;
+
+  const missingTlsProof = await fetch(url, {
+    headers: { host: "bridge-test.go.altare.global" }
+  });
+  assert.equal(missingTlsProof.status, 400);
+
+  const wrongHost = await fetch(url, {
+    headers: { host: "attacker.example", "x-forwarded-proto": "https" }
+  });
+  assert.equal(wrongHost.status, 400);
+
+  const wrongOrigin = await fetch(url, {
+    headers: {
+      host: "bridge-test.go.altare.global",
+      "x-forwarded-proto": "https",
+      origin: "https://attacker.example"
+    }
+  });
+  assert.equal(wrongOrigin.status, 400);
+
+  const valid = await fetch(url, {
+    headers: {
+      host: "bridge-test.go.altare.global",
+      "x-forwarded-proto": "https",
+      origin: "https://bridge-test.go.altare.global"
+    }
+  });
+  assert.equal(valid.status, 200);
+  assert.equal(valid.headers.get("strict-transport-security"), "max-age=300");
+});
+
+test("public mode rate-limits unauthenticated pairing creation", async t => {
+  const { bridge } = setup(64 * 1024, {
+    bindHost: "0.0.0.0",
+    publicOrigin: "https://bridge-test.go.altare.global"
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const url = `http://127.0.0.1:${address.port}/v1/pairing/request`;
+  const headers = {
+    host: "bridge-test.go.altare.global",
+    "x-forwarded-proto": "https",
+    "content-type": "application/json"
+  };
+  for (let i = 0; i < 5; i += 1) {
+    const response = await fetch(url, {
+      method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
+    });
+    assert.equal(response.status, 201);
+  }
+  const limited = await fetch(url, {
+    method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
+  });
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error, "pairing_request_rate_limited");
 });
