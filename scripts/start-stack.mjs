@@ -21,9 +21,9 @@ const modelConfig = await ensureGroqModelConfig({
   zdrConfirmed: process.env.GROQ_ZDR_CONFIRMED
 });
 if (modelConfig.configured) {
-  process.stdout.write(`Owner-approved Groq Free model configured: ${modelConfig.model}.\\n`);
+  process.stdout.write(`Owner-approved Groq Free model configured: ${modelConfig.model}.\n`);
 } else if (process.env.GROQ_API_KEY && modelConfig.reason === "zdr_not_confirmed") {
-  process.stderr.write("Groq key is present but model use is disabled until Global ZDR is confirmed.\\n");
+  process.stderr.write("Groq key is present but model use is disabled until Global ZDR is confirmed.\n");
 }
 let stopping = false;
 let exitResolve;
@@ -41,14 +41,14 @@ function start(name, command, args) {
   children.set(name, child);
   child.once("error", error => {
     if (stopping) return;
-    process.stderr.write(`${name} process failed to start: ${error.message}\\n`);
+    process.stderr.write(`${name} process failed to start: ${error.message}\n`);
     stopping = true;
     stopChildren();
     exitResolve(1);
   });
   child.once("exit", (code, signal) => {
     if (stopping) return;
-    process.stderr.write(`${name} exited unexpectedly (code=${code}, signal=${signal}).\\n`);
+    process.stderr.write(`${name} exited unexpectedly (code=${code}, signal=${signal}).\n`);
     stopping = true;
     stopChildren();
     exitResolve(code === 0 ? 1 : (code ?? 1));
@@ -79,7 +79,7 @@ for (let attempt = 0; attempt < 60 && !gatewayReady && !stopping; attempt += 1) 
 }
 
 if (!gatewayReady && !stopping) {
-  process.stderr.write("OpenClaw Gateway did not become healthy within 60 seconds.\\n");
+  process.stderr.write("OpenClaw Gateway did not become healthy within 60 seconds.\n");
   stopping = true;
   stopChildren();
   exitResolve(1);
@@ -87,7 +87,7 @@ if (!gatewayReady && !stopping) {
 
 if (gatewayReady && !stopping) {
   start("Phone bridge", process.execPath, ["/app/bridge/scripts/start-bridge.mjs"]);
-  process.stdout.write("OpenClaw Gateway and authenticated phone bridge are running.\\n");
+  process.stdout.write("OpenClaw Gateway and authenticated phone bridge are running.\n");
 }
 
 process.once("SIGTERM", () => {
