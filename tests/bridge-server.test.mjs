@@ -223,7 +223,7 @@ test("public mode requires an explicit HTTPS origin and binds only when configur
       origin: "https://bridge-test.go.altare.global"
     }
   });
-  assert.equal(valid.status, 200);
+  assert.equal(valid.status, 200, await valid.clone().text());
   assert.equal(valid.headers.get("strict-transport-security"), "max-age=300");
 });
 
@@ -244,7 +244,7 @@ test("public mode rate-limits unauthenticated pairing creation", async t => {
     const response = await fetch(url, {
       method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
     });
-    assert.equal(response.status, 201);
+    assert.equal(response.status, 201, await response.clone().text());
   }
   const limited = await fetch(url, {
     method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
