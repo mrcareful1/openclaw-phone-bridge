@@ -50,7 +50,7 @@ Before any deployment:
 2. Verify the official OpenClaw image, architecture, digest, runtime user, startup command and disk requirements.
 3. Prove durable state/workspace persistence across restart and redeploy.
 4. Prove authenticated HTTPS, strict forwarded-header handling, native Gateway token auth, device pairing, bridge authentication, rate limits and unauthenticated-request rejection.
-5. Prove encrypted off-provider backup and isolated restore using synthetic data.
+5. Follow [the encrypted backup and restore gate](docs/ENCRYPTED_BACKUP_AND_RESTORE.md): prove encrypted off-provider backup and isolated restore using synthetic data before real state is moved.
 6. Obtain explicit owner approval before connecting real channels, tokens, message history or personal data.
 
 ## Development and verification
