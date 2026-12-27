@@ -35,8 +35,10 @@ A restore rolls approvals, delivery/deduplication records and channel state back
 ## Provider and key-custody constraints
 
 - Altare Always Free manual snapshots are supplementary host-volume recovery, not independent encrypted OpenClaw archives. Automatic snapshots are not enabled because they incur usage charges.
-- Altare U3/S3-compatible storage is only a candidate until its compatibility, account limits, encryption support, egress/restore costs and credential handling are verified.
-- Do not assume OpenClaw's built-in `filesystem` or Cloudflare R2 storage provider can use an arbitrary S3 endpoint without an explicitly supported adapter.
+- Altare U3 is documented as S3-compatible, supports AWS SDK/S3 clients with path-style addressing, and includes 10 GB on Always Free with free downloads/egress. This makes it a technically plausible off-volume destination, subject to account-console confirmation and a tested client.
+- U3 documentation does not establish server-side encryption at rest for this workflow. Encrypt the complete archive client-side before upload; never upload a plaintext OpenClaw archive.
+- U3 is still the same hosting provider, so it is not the independent-provider recovery copy. A second copy outside Altare remains a separate future resilience requirement.
+- Do not assume OpenClaw's built-in `filesystem` or Cloudflare R2 storage provider can use U3 directly without a tested S3 adapter. A direct AWS SDK integration would need its own tested upload/download and key-custody implementation.
 - Do not use a public Git repository. Git backups can include credentials unless explicitly excluded and are not a replacement for full archives.
 - No storage account, bucket, key, passphrase, paid tier, payment method or recurring automation may be created without owner approval.
 - Losing the encryption passphrase or provider access can make a backup unrecoverable. Keep a separately stored recovery copy under owner control.
