@@ -1,257 +1,64 @@
 # OpenClaw Phone Bridge
 
-A free-first, self-hosted bridge for connecting an Android phone to an OpenClaw Gateway while keeping the Gateway under the owner's control.
+A free-first, owner-controlled Android companion and secure bridge for an OpenClaw Gateway.
 
-## Project status
+## Project rules
 
-This repository is the source workspace for the phone bridge. Implementation must be validated against the actual Android/Termux and OpenClaw environment before any feature is described as working.
+- OpenClaw and Mr Careful AI are separate projects.
+- Prefer free, persistent, owner-controlled infrastructure. No paid hosting, API credits, subscriptions, payment methods or bolt purchases without explicit approval.
+- Do not ask the owner to run terminal commands, copy/paste scripts or perform routine technical troubleshooting. Use directly operable integrations and repository automation wherever possible.
+- Never claim a feature is deployed, working or tested without evidence from the target environment.
+- Preserve existing phone data and credentials. No destructive recovery, reinstall, database reset or migration without a verified backup and explicit approval.
+- Keep Gateway authentication, device pairing, owner approval, replay protection and credential secrecy intact.
 
-## Design goals
+## Architecture
 
-- Keep the OpenClaw Gateway local to the owner's device wherever practical.
-- Prefer loopback connectivity on the same device and private-network connectivity for trusted remote devices.
-- Never expose the Gateway publicly without authenticated transport and explicit owner approval.
-- Keep credentials, pairing secrets, tokens, private keys, and personal data out of source control.
-- Preserve OpenClaw's native device pairing and approval model.
-- Avoid paid hosting, subscriptions, and API dependencies by default.
-- Make reconnects and background operation observable without bypassing Android lifecycle or security controls.
+1. **Gateway host** — runs the persistent OpenClaw Gateway and owns its state, sessions, channel credentials and workspace.
+2. **Android companion** — connects to an already-running Gateway; the official Android app is a client, not a Gateway host.
+3. **Phone bridge** — provides a separate authenticated device API and owner-controlled pairing workflow. It must never bypass native Gateway authentication or silently approve a device.
+4. **Private service network** — app-to-app communication stays on a provider's private network wherever possible. Any public HTTPS/WSS ingress must be deliberately designed, authenticated and tested.
 
-## Initial architecture
+## Current implementation
 
-1. **Gateway host** — a supported, always-available macOS, Linux, or Windows (WSL2) machine runs OpenClaw Gateway. The host is not yet selected; no paid host or deployment is assumed.
-2. **Android companion** — the official OpenClaw Android app connects to an already-running Gateway as a companion node. It does not host the Gateway itself.
-3. **Bridge transport** — an authenticated, private-network path connects approved devices to the Gateway. It must not create an unauthenticated public endpoint.
-4. **Control and pairing** — device identity, pairing, and approvals remain governed by OpenClaw; the bridge must not silently approve devices or messages.
+The repository contains:
+- A Node.js bridge server with bounded request parsing and owner-token-protected pairing/device-management routes.
+- Per-device HMAC-SHA256 request authentication, timestamp validation and replay protection.
+- Encrypted device and replay stores with restrictive file permissions.
+- One-time device pairing codes with expiry, attempt limits and owner approval.
+- A native Android companion foundation with Android Keystore-backed credential storage and signed requests.
+- Read-only Gateway health/readiness diagnostics.
+- Automated Node and Android CI checks.
 
-## Android and host decision
+These components are implementation foundations, not proof of a live phone-to-Gateway deployment. The Android app, remote transport, persistent cloud deployment and live Gateway connection still require target-environment verification.
 
-The previous local Gateway attempt used Termux/Ubuntu on Android, but that route is optional and is not a requirement for this bridge. The official Android app is a companion node and requires a running Gateway on macOS, Linux, or Windows via WSL2. See the [official Android support documentation](https://docs.openclaw.ai/android).
+## Hosting decision
 
-No replacement Gateway host has been selected or deployed. The next implementation work must remain host-independent until a suitable free, persistent, owner-controlled host is available. GitHub Actions and ordinary serverless functions are not treated as always-on Gateway hosts. Do not expose the Gateway publicly, weaken authentication, or introduce a paid service to work around the host gap.
+Altare Always Free is the current hosting candidate under review. Official documentation describes persistent app processes, Docker Apps, durable data folders, HTTPS/WebSockets and private networking. The published free resource figures differ between current documentation and marketing/help pages; the live account console must be checked before any app is created.
 
-## Historical local-host constraint
+A draft review is tracked in [PR #24](https://github.com/mrcareful1/openclaw-phone-bridge/pull/24). No Altare account, app, image, credentials or production service has been created. No existing phone data has been moved.
 
-The earlier Android/Termux Gateway attempt encountered a startup failure associated with PID-namespace ownership detection when `/proc/self/ns/pid` was unavailable. That local route is no longer the selected deployment path. Do not treat the earlier diagnosis or compatibility patch as a verified fix for another host, and do not weaken Gateway ownership checks. A new host must be assessed and tested independently before the Gateway is described as operational.
+## Deployment gates
 
-## Security rules
+Before any deployment:
+1. Verify the owner's account and live Always Free allocation; no card, billing profile, paid upgrade or paid resource may be required.
+2. Verify the official OpenClaw image, architecture, digest, runtime user, startup command and disk requirements.
+3. Prove durable state/workspace persistence across restart and redeploy.
+4. Prove authenticated HTTPS/WSS, native Gateway pairing, bridge authentication, rate limits and unauthenticated-request rejection.
+5. Prove encrypted off-provider backup and isolated restore using synthetic data.
+6. Obtain explicit owner approval before connecting real channels, tokens, message history or personal data.
 
-- Do not commit secrets or real configuration files.
-- Use environment variables or local, ignored configuration for secrets.
-- Do not log message contents, tokens, or private identifiers by default.
-- Do not weaken Gateway authentication, device pairing, or owner approval.
-- No production deployment or external exposure without explicit owner approval.
+## Development and verification
 
-## Development sequence
+- `npm test` runs the Node test suite.
+- `npm run check:gateway` performs a read-only local Gateway readiness check.
+- Android build checks run through GitHub Actions.
 
-1. Document the current environment and constraints.
-2. Establish a safe, reproducible local Gateway startup path.
-3. Implement the smallest authenticated bridge transport.
-4. Add reconnect handling, health checks, and clear diagnostics.
-5. Test on the actual Android device before declaring readiness.
+Passing CI validates only the tested code paths. It does not prove cloud deployment, Android handset behavior, live Gateway readiness or real messaging.
+
+## Security
+
+Never commit secrets, OAuth tokens, pairing credentials, private keys, real OpenClaw state or customer data. Treat OpenClaw state and backups as credentials. Keep SQLite databases on local persistent storage, not network filesystems. Run only one Gateway against a given state volume.
 
 ## License
 
 Not yet selected. No license is granted by this README.
-
-## Local diagnostics
-
-The repository includes a dependency-free loopback checker:
-
-```sh
-npm run check:gateway
-npm test
-```
-
-The checker probes OpenClaw's documented `/healthz`, `/startupz`, and `/readyz` endpoints on `127.0.0.1` only. It does not send credentials, contact remote hosts, or change Gateway state. A successful `/healthz` alone is not proof that the Gateway can accept chats; readiness is determined by `/readyz`.
-
-Optional environment settings:
-
-- `OPENCLAW_GATEWAY_PORT` (default `18789`)
-- `OPENCLAW_CHECK_TIMEOUT_MS` (default `2500`, accepted range 100–30000)
-
-The test suite covers invalid-input handling, loopback readiness behavior, and the read-only diagnostic's structured output. Passing CI on standard Linux does not substitute for running the namespace probe inside the target Android/Termux environment.
-## Android namespace compatibility finding (2026-12-25)
-
-A current upstream report reproduces a second, distinct Android failure mode: when both stat and readlink of /proc/self/ns/pid return ENOENT, a self-owned sqlite-maintenance lease can be rejected by its own heartbeat worker. This is distinct from the older PRoot case where readlink succeeds but stat fails.
-
-Relevant upstream tracking:
-- https://github.com/openclaw/openclaw/issues/194345 documents the missing-PID-namespace maintenance lease refusal and security constraints.
-- https://github.com/openclaw/openclaw/issues/171385 documents the earlier PRoot namespace-probe regression; its readlink fix was merged as #174974.
-- https://github.com/openclaw/openclaw/pull/195664 proposes the kernel-without-PID-namespaces sentinel fix. As checked on 2026-12-25, this PR is still open and unmerged; do not assume it exists in the installed CLI.
-- https://github.com/openclaw/openclaw/pull/212344 is a separate, merged fix for a child metadata read rejecting its own registered offline-maintenance owner when PRoot hides PID namespace links. It does not establish that Gateway startup on this device is fixed.
-
-Do not delete SQLite files, WAL/SHM files, owner records, or lock files; do not kill an unknown PID; do not set an undocumented bypass; and do not treat matching numeric PIDs as proof of ownership. Missing namespace identity must remain distinguishable from a verified shared namespace.
-
-The safe next diagnostic is read-only: establish whether /proc/self/ns/pid exists and whether readlink/stat fail with ENOENT or another error, then capture the exact OpenClaw version and bounded Gateway/maintenance error. Any compatibility patch must preserve refusal of a second live Gateway and must be validated against the upstream ownership tests before use.
-
-The original Android state has not been modified by this repository work.
-
-## Read-only Android namespace diagnostic
-
-Run `npm run diagnose:android` in the same Termux/Ubuntu environment where OpenClaw runs. It reports the OpenClaw version and whether `/proc/self/ns/pid` can be read and stat'ed. It does not open the OpenClaw state directory, inspect SQLite files, change configuration, or start/stop processes.
-
-An absent PID namespace link is consistent with the Android kernel issue tracked upstream in [#194345](https://github.com/openclaw/openclaw/issues/194345). The proposed upstream sentinel fix remains a separate change and must not be assumed present in an installed release until verified. Never treat a missing link as proof that two processes share a namespace, and never bypass live-owner refusal.
-
-
-### Release-source verification (2026-12-25)
-
-The installed CLI was previously reported as 2026.12.18. Source inspection of both tags `v2026.12.18` and `v2026.12.20` shows `readGatewayLockProcessNamespace()` still reads `/proc/self/ns/pid` directly and returns an unknown identity when that read fails. The sentinel proposal in #195664 is not present in either tag. Updating from .18 to .20 is therefore not a verified remedy for a kernel where the PID namespace link is absent.
-
-The separate #212344 maintenance-child metadata fix is merged (merge commit `1931986f737f1056a0d6cf2374d72e9a1a4e9cba`) and is an ancestor of `v2026.12.18`. It addresses a narrower PRoot metadata-read path; it does not establish that Gateway startup succeeds on this device.
-
-The bridge checker and its automated tests are validated on ordinary Linux CI only. The Android/Termux diagnostic still requires execution in the owner's actual OpenClaw environment. No phone-side result is claimed.
-
-
-### Upstream patch evidence update (2026-12-25)
-
-PR #195664 remains open and unmerged. Its proposed change is narrowly guarded: only an `ENOENT` from `/proc/self/ns/pid` combined with a present, stat-able `/proc/self/ns` directory records the shared-namespace sentinel. Other errors such as `EACCES`, or a missing `/proc/self/ns`, remain unknown/unreadable. The PR adds tests for same-boot owner classification, reboot/dead-owner classification, and both negative guards.
-
-The PR discussion now includes a separate Android 16 / PRoot real-device report: the equivalent patch completed Doctor maintenance, brought the Gateway to ready, and still refused a second live Gateway. This is stronger evidence than a source-only hypothesis, but it is not an official merged release and was tested on one device with a locally patched bundle.
-
-The bridge diagnostic now reports the exact filesystem precondition separately: both `readlink` and `stat` of `/proc/self/ns/pid` must return `ENOENT`, while `/proc/self/ns` must stat as a directory. A matching result establishes patch applicability, not that the installed bundle is patched. No installed OpenClaw files or state are modified by this diagnostic.
-
-
-## Reversible Android namespace compatibility patch
-
-For the previously reported OpenClaw CLI version `2026.12.18`, the repository includes a narrowly scoped patch utility based on upstream PR [#195664](https://github.com/openclaw/openclaw/pull/195664). It changes only the installed Gateway namespace-probe JavaScript module. It does not edit the upstream package source repository, Gateway configuration, credentials, state directory, SQLite files, WAL/SHM files, or ownership records.
-
-The utility is deliberately conservative:
-
-- It refuses every package version except `2026.12.18`.
-- It refuses if the exact expected source expression is absent or ambiguous.
-- Its default mode is a dry run; `--apply` is required to write.
-- It creates a timestamped backup before writing and syntax-checks a temporary file before atomic replacement.
-- It preserves the upstream safety guard: only `ENOENT` for the PID namespace link plus an existing `/proc/self/ns` directory permits the shared-namespace sentinel. Permission errors and missing procfs remain unverifiable.
-- It does not restart OpenClaw. A restart and Gateway readiness check remain separate, deliberate steps.
-
-From a checkout of this repository inside the same Termux/Ubuntu environment as the global OpenClaw install:
-
-```sh
-node scripts/apply-android-namespace-fix.mjs
-node scripts/apply-android-namespace-fix.mjs --apply
-```
-
-The first command only reports what would be changed. Run the second only if the dry-run identifies the expected package and file. To roll back, restore the exact backup path printed by the patcher over the patched `gateway-lock-payload.js` while OpenClaw is stopped. Do not delete or alter any Gateway state or lock files as part of rollback.
-
-This patch utility is not yet verified against the actual installed package on the owner's phone. Linux CI validates the transformation against a synthetic source fixture; the target device must still confirm the exact installed bundle path and source shape before application.
-
-## Authenticated bridge request primitive
-
-`src/request-auth.mjs` provides the first transport-security primitive:
-
-- 32-byte cryptographically random per-device keys, encoded as base64url.
-- HMAC-SHA256 signatures over the HTTP method, exact request path, Unix-millisecond timestamp, nonce, and SHA-256 body digest.
-- Constant-time signature comparison.
-- A five-minute timestamp acceptance window.
-- Per-device nonce replay detection using a caller-owned cache.
-
-The verifier fails closed if the caller does not provide a per-device nonce cache. The integrating server must retain nonce entries for at least the full acceptance window and must make replay state durable across restarts (or rotate/revoke affected device keys on restart). It must also cap cache growth and reject requests when the cap is reached; it must not evict unexpired nonces to make room.
-
-This module is a cryptographic primitive, not a deployed transport. It does not implement device pairing, key storage, revocation, persistent replay storage, TLS, Gateway forwarding, Android UI, or owner approval. No Gateway endpoint is exposed by it. Those pieces must be implemented and tested before any bridge is called operational.
-
-Automated CI validates the request-signing primitive on Node 20, 22, and 24. This does not constitute a live phone-to-Gateway test.
-
-## Owner-approved device pairing
-
-`src/pairing.mjs` adds a host-integrated pairing coordinator:
-
-- Requests receive an eight-digit, cryptographically random, one-time code.
-- Pairing requests expire within five minutes and the queue is capped.
-- Only a hash of the code is retained in memory; failed attempts are capped at five.
-- A valid code is necessary but never sufficient: registration requires the injected `approveOwner` callback to return `true`.
-- The request is consumed before awaiting owner approval, preventing concurrent duplicate registration.
-- A new random device key is generated only after approval and is passed directly to the encrypted device store.
-
-**Integration boundary:** the host must connect `approveOwner` to a trusted, authenticated owner-only control surface. It must never expose that callback as an unauthenticated route or let the requesting device approve itself. Pending requests are intentionally in-memory and disappear on restart; clients must request pairing again. The module is not yet wired to an HTTP server, Android app, or OpenClaw Gateway.
-
-The device vault and pairing coordinator are currently single-process components. Do not run multiple bridge instances against the same vault until cross-process locking and transactional replay-state storage are implemented.
-
-## Durable replay protection
-
-`src/replay-store.mjs` adds an encrypted, persistent nonce ledger, and `src/durable-request-auth.mjs` adds an asynchronous verifier that uses it after signature and timestamp validation.
-
-- Replay claims survive process/store recreation and are encrypted with AES-256-GCM.
-- Files are restricted to mode 0600; symlinks, broad permissions, malformed data, and authentication failures are rejected.
-- Claims are namespaced by the trusted device ID and retained for the full five-minute acceptance window from verification time.
-- Concurrent claims within one process/store instance serialize; duplicate claims are rejected.
-- The ledger has a configurable cap (maximum 100,000 entries) and fails closed when full. It never evicts unexpired claims to make room.
-- Invalid signatures do not consume replay entries.
-
-The verifier's `deviceId` must come from the trusted device-registry lookup associated with the key that was used to verify the request. Never trust a device ID supplied by the unauthenticated client. The replay-store encryption key must be kept separately from the repository and protected device-store key.
-
-**Operational limit:** this file-backed implementation is single-process only. It is not safe for multiple bridge processes or hosts sharing the same file because it does not provide cross-process transactions/locking. Use exactly one bridge process until a transactional shared database/locking layer is implemented. The durable verifier is a tested library component, not yet connected to a running HTTP bridge or Gateway.
-
-## Loopback bridge control server (prototype)
-
-`src/bridge-server.mjs` and `scripts/start-bridge.mjs` provide a small Node.js HTTP control server bound explicitly to `127.0.0.1`. It includes:
-
-- A loopback health endpoint that reports the Gateway as **not connected**.
-- Pairing request creation, with pending-pairing review and approval protected by a separate owner bearer token.
-- A device listing endpoint protected by owner authentication.
-- HMAC-authenticated device request verification backed by the encrypted durable replay ledger.
-- Bounded JSON request bodies, strict loopback Host-header validation, no-store responses, and conservative HTTP timeouts.
-
-### Starting the prototype
-
-Set these secrets outside the repository before starting it:
-
-- `BRIDGE_DEVICE_STORE_KEY`: independent 32-byte base64url key for the encrypted device vault.
-- `BRIDGE_REPLAY_STORE_KEY`: a different independent 32-byte base64url key for the encrypted replay ledger.
-- `BRIDGE_OWNER_TOKEN`: a random owner-only bearer token of at least 32 characters.
-- Optional: `BRIDGE_STATE_DIR` (defaults to `~/.openclaw-phone-bridge`) and `BRIDGE_PORT` (defaults to `18790`).
-
-Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
-
-**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and the one-time credential claim are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The local browser owner console is available at `/owner`. The server can optionally forward non-streaming chat requests to a Gateway on loopback when configured. It does not implement TLS/remote transport or multiple-process coordination. A separate native Android UI now exists, but still requires handset-level validation. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
-
-## Optional OpenClaw chat forwarding
-
-When the Gateway is already running on the same machine, the bridge can forward approved-device chat requests to OpenClaw's OpenAI-compatible Chat Completions endpoint. OpenClaw documents `POST /v1/chat/completions`; that endpoint is disabled by default and must be enabled in Gateway configuration. A Gateway bearer token grants full operator access, so it stays only on the bridge host and is never sent to the phone. See the [official Chat Completions API documentation](https://docs.openclaw.ai/gateway/openai-http-api).
-
-To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The bridge targets only `http://127.0.0.1:<port>`, using `OPENCLAW_GATEWAY_PORT` or port `18789`. Requests must be authenticated with the paired device key, must contain messages, and are restricted to `openclaw/default`; streaming is not yet supported. Gateway connection failures return a bounded error rather than falling back to another host.
-
-The bridge does not enable the Gateway endpoint or change OpenClaw configuration automatically. Confirm the Gateway is configured with token authentication and that the Chat Completions endpoint is enabled before setting the bridge token. Never set a public Gateway URL or expose either service to the internet.
-
-
-## Owner console and one-time device credential handoff
-
-Open `http://127.0.0.1:18790/owner` on the same device as the bridge. Enter the owner bearer token and load pending requests. The console shows device names and expiry, and provides explicit Approve and Reject controls. The token is held only in the page's memory; it is not written to browser storage.
-
-Pairing now uses a two-party handoff:
-
-1. The requesting device calls `POST /v1/pairing/request` with its device name and receives a request ID plus a one-time eight-digit pairing code.
-2. The owner reviews the pending device in the authenticated console and approves or rejects it. Approval requires the owner bearer token; the pairing code alone cannot approve a device.
-3. After approval, the requesting device calls `POST /v1/pairing/claim` with its request ID and pairing code. The bridge returns the device credential once. The credential is not returned to the owner console.
-4. A credential claim is single-use, expires with the original five-minute pairing window, and is removed after five failed code attempts. Pending/approved pairing state is memory-only and is invalidated by a bridge restart.
-
-The claim endpoint is intentionally unauthenticated beyond possession of the high-entropy request ID and pairing code; it is loopback-only in this prototype. A future remote pairing transport must use TLS and additional origin/rate-limit controls before exposure. The owner console is a local operational interface, not a remote-access page.
-
-## Browser/Android device client
-
-`src/device-client.mjs` implements the device side of pairing and signed API calls using Web Crypto. It can run in a modern browser or Android WebView:
-
-- Starts a pairing request and receives the one-time challenge.
-- Claims the credential after owner approval.
-- Signs requests with HMAC-SHA256 using the same canonical request format as the bridge.
-- Sends the device ID, timestamp, nonce, and signature headers.
-- Clears the stored credential on request.
-
-The browser/WebView client requires an injected `credentialStore` implementing `getCredential`, `setCredential`, and `deleteCredential`. This must be backed by Android Keystore or another platform-protected secret store. **Do not implement it with localStorage, sessionStorage, IndexedDB, preferences, or a plaintext file.** No insecure fallback is provided. The separate native Android app now includes an Android Keystore-backed credential adapter in `android/`; the browser/WebView adapter remains a contract plus an in-memory integration-test implementation.
-
-Because the current bridge binds only to loopback, the client must run on the same Android device (or another process with access to that device's loopback interface). A remote device cannot reach this listener. Remote pairing requires a separately designed TLS transport and must not be enabled by changing the bind address alone.
-
-## Native Android companion (implementation foundation)
-
-The `android/` application now includes a native loopback client:
-
-- `BridgeCredentialStore.kt` encrypts the device ID and 32-byte credential with AES-256-GCM. The AES key is generated and retained by Android Keystore; only the encrypted record is stored in app-private SharedPreferences.
-- Android backup is disabled so encrypted records are not copied without the device-bound Keystore key.
-- `BridgeRequestSigner.kt` signs requests with the same HMAC-SHA256 canonical format as `src/request-auth.mjs`. A deterministic golden-vector test checks the exact Node-compatible signature.
-- `BridgeApiClient.kt` requests pairing, claims an owner-approved credential, checks bridge status, and sends non-streaming chat requests.
-- `MainActivity.kt` provides pairing, owner-authenticated pending-request review/approval/rejection, status, chat, and local credential-clear screens. Network operations run off the UI thread; the owner bearer token is masked and held only in screen memory.
-- The app permits cleartext only to the loopback address `127.0.0.1`; other destinations remain cleartext-disabled.
-- `.github/workflows/android-checks.yml` defines a Gradle APK assembly check and publishes the debug APK as a seven-day CI artifact.
-
-**Current boundary:** this is not yet a verified live companion. The bridge server still binds to `127.0.0.1:18790`, so it must be running on the same Android device for the app to reach it. The owner must approve pairing in the local owner console before the phone can claim its credential. The Gateway must already be running and its token-authenticated Chat Completions endpoint enabled before chat forwarding works.
-
-The native transport has not yet been tested on the owner's handset. CI compilation does not verify Android Keystore behavior, local loopback reachability, owner approval, or a live Gateway response. Do not enter a real credential until those device-level checks pass. No remote listener, public endpoint, or paid host is introduced by this implementation.
