@@ -77,10 +77,10 @@ class MainActivity : Activity() {
             val gatewayState = candidate.checkConnection()
             api = candidate
             preferences.edit().putString("base_url", candidate.ownerConsoleUrl.removeSuffix("owner")).apply()
-            "Connected to bridge. Gateway: $gatewayState\\nOwner console: ${candidate.ownerConsoleUrl}"
+            "Connected to bridge. Gateway: $gatewayState\nOwner console: ${candidate.ownerConsoleUrl}"
         }
         status = TextView(this).apply {
-            text = "Local bridge: 127.0.0.1:18790\nNot yet paired."
+            text = "Bridge: $savedEndpoint\nNot yet paired."
             textSize = 15f
             setPadding(0, 8, 0, 16)
         }
