@@ -18,6 +18,7 @@ const env = { ...gateGroqEnvironment(process.env), OPENCLAW_GATEWAY_PORT: String
 const modelConfig = await ensureGroqModelConfig({
   stateDir: process.env.OPENCLAW_STATE_DIR || "/data/openclaw",
   groqApiKey: process.env.GROQ_API_KEY,
+  freePlanConfirmed: process.env.GROQ_FREE_PLAN_CONFIRMED,
   zdrConfirmed: process.env.GROQ_ZDR_CONFIRMED
 });
 if (modelConfig.configured) {
