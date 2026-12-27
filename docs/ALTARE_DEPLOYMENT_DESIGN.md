@@ -12,7 +12,7 @@ Host one persistent OpenClaw Gateway and its private bridge on a free-first serv
 - Altare Always Free includes private networking between apps on the same team. Apps receive private `.internal` names; access controls can restrict source app, destination app and port.
 - Each app starts with one public port. Additional public ports cost bolts on Always Free and are out of scope.
 - Altare Mesh is documented for a laptop, server or CI runner and requires the `altr` CLI plus administrator privileges to create a WireGuard interface. The reviewed official documentation does not establish an Android mobile client. Do not rely on Mesh for the owner's phone.
-- Docker Apps can run a public image, accept environment variables, and preserve a configured data folder across image redeploys. Only `linux/amd64` images are supported. The console image check reports digest, size, exposed ports and runtime user.
+- Docker Apps can run a public image, accept environment variables, and preserve a configured data folder across image redeploys. Only `linux/amd64` images are supported. The console image check reports digest, size, exposed ports and runtime user. Altare documents `SERVER_PORT` as the app's assigned listening port and `ALTARE_URL` as the app's HTTPS address.
 - The current stable OpenClaw release is `2026.12.21`. The official GHCR `linux/amd64` image has a published architecture-specific digest candidate `sha256:ee0992ff501448418bb35d640ce0028d98591f25acf23c30618189e81538fd38` (tag `2026.12.21-amd64`). Altare's image checker must confirm the digest, size, runtime user and ports at deployment time; if it reports a mismatch, stop and investigate.
 - The official OpenClaw image uses the non-root `node` user, starts through `tini` and `docker-entrypoint.mjs`, and defaults to `node openclaw.mjs gateway`. Its state, workspace and auth-profile secret directories must be persisted separately.
 - OpenClaw's Gateway supports a loopback listener and token/password auth. The OpenAI-compatible chat-completions endpoint is disabled by default and is full operator access; it must remain private and the Gateway token must never reach the phone.
@@ -23,6 +23,8 @@ One Docker App, one public HTTPS port:
 
 `Android companion -> Altare HTTPS edge -> authenticated Bridge API -> loopback OpenClaw Gateway`
 
+The current repository prototype adds a Dockerfile based on the official OpenClaw image and a supervisor that starts the Gateway first, waits for `/healthz`, then starts the bridge. The image uses `/data` for all persistent state and exposes one application port. This is code under CI verification, not a deployed image.
+
 Within the container:
 
 - OpenClaw Gateway listens only on `127.0.0.1:18789`, with a random Gateway token held only by the server process.
@@ -31,7 +33,7 @@ Within the container:
 - The bridge forwards only the deliberately supported chat operation to the Gateway over loopback. It never returns the Gateway token or exposes arbitrary Gateway RPC.
 - Owner pairing and device management require a separate high-entropy owner token. Device pairing is explicit, short-lived, rate-limited and owner-approved.
 - The Gateway's native WebSocket port, Control UI, raw `/v1/*` API and admin RPC are not publicly routed.
-- The app's durable data folder contains distinct local-disk subdirectories for OpenClaw config/state, workspace, auth-profile secret material, and encrypted bridge device/replay state. Keep a single Gateway process per state volume.
+- The Docker image sets `OPENCLAW_STATE_DIR=/data/openclaw`, `OPENCLAW_WORKSPACE_DIR=/data/workspace`, `OPENCLAW_AUTH_PROFILE_SECRET_DIR=/data/auth-profile-secrets`, and `BRIDGE_STATE_DIR=/data/bridge`. The app's durable data folder contains distinct local-disk subdirectories for OpenClaw config/state, workspace, auth-profile secret material, and encrypted bridge device/replay state. Keep a single Gateway process per state volume.
 
 This topology avoids buying another public port and avoids relying on an Android Mesh client. It uses the existing custom Android app's signed HTTP API rather than claiming that the official OpenClaw Android companion can connect through this bridge.
 
@@ -39,7 +41,7 @@ This topology avoids buying another public port and avoids relying on an Android
 
 1. Replace the bridge's hard-coded loopback bind with a configuration that defaults to loopback and permits a non-loopback bind only when an explicit production mode and trusted HTTPS edge configuration are present.
 2. Replace its loopback-only Host-header check with a strict configured public-host allowlist. Reject unexpected Host, Origin, forwarded-protocol and forwarded-host values.
-3. Verify Altare's actual edge headers and HTTPS enforcement from official documentation and a synthetic deployment. Never trust arbitrary client-supplied `X-Forwarded-*` values.
+3. Verify Altare's actual edge headers and HTTPS enforcement in a synthetic deployment. The official connecting and Docker Apps docs establish HTTPS at the app address but do not specify the forwarded-header contract; the current bridge requires `Host` and `X-Forwarded-Proto: https`, so verify the provider injects these headers and prevents direct untrusted access. Never trust arbitrary client-supplied `X-Forwarded-*` values.
 4. Add per-IP and per-device rate limits to unauthenticated pairing requests, pairing claims, owner login attempts and chat requests. Bound pending requests, body sizes, response sizes, request durations and concurrent work.
 5. Require same-origin protections for the owner console and use a CSRF-resistant owner authentication flow. Keep tokens in memory only; add short idle expiry and explicit logout.
 6. Keep device and replay state durable, encrypted and single-process. Pairing requests/approvals may remain short-lived in memory, but do not create an active device record until the approved device successfully claims its one-time credential. A restart must invalidate pending approvals without leaving an orphaned active device. Use atomic writes and restrictive file permissions for durable state.
@@ -71,6 +73,13 @@ This topology avoids buying another public port and avoids relying on an Android
 
 Free-account mobile verification must be completed by the owner in Altare's official mobile app. This cannot be impersonated or bypassed by ChatGPT. No terminal or copy/paste task is required from the owner. The only owner step should be account signup and the provider's own verification/approval flow; all repository, build, configuration and test work remains on the engineering side.
 
+## Runtime environment
+
+- The container uses the official `ghcr.io/openclaw/openclaw:2026.12.21` image as its base, runs as the upstream non-root `node` user, and overrides only the container command with a small process supervisor.
+- Altare's assigned app port is read from `SERVER_PORT`; the provider HTTPS URL is read from `ALTARE_URL`. The bridge rejects startup if the required provider environment is missing.
+- The Dockerfile exposes port `8080` as the primary port for console detection. Confirm the live app port mapping and the value of `SERVER_PORT` before deployment.
+- The Gateway is started with `--bind loopback`, `--auth token`, and `--allow-unconfigured`; it is never the public app listener. The Gateway token remains server-side.
+
 ## References
 
 - Altare plans: https://docs.altare.gg/platform/plans
@@ -79,6 +88,7 @@ Free-account mobile verification must be completed by the owner in Altare's offi
 - Altare Private Networking: https://docs.altare.gg/networking
 - Altare Mesh: https://docs.altare.gg/networking/mesh
 - Altare HTTPS and WebSockets: https://docs.altare.gg/platform/connecting
+- Altare Docker Apps and runtime variables: https://docs.altare.gg/apps/docker
 - OpenClaw Docker: https://docs.openclaw.ai/docker
 - OpenClaw Docker storage: https://docs.openclaw.ai/install/docker/networking-and-storage
 - OpenClaw Gateway security: https://docs.openclaw.ai/gateway/security/network-exposure
