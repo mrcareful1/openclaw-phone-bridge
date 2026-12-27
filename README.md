@@ -39,6 +39,10 @@ Altare Always Free is the current hosting candidate under review. Official docum
 
 A draft review is tracked in [PR #24](https://github.com/mrcareful1/openclaw-phone-bridge/pull/24). No Altare account, app, image, credentials or production service has been created. No existing phone data has been moved.
 
+## Model provider
+
+No model provider is configured. Local inference is not assumed on Altare Always Free because its 6 GB memory pool is below OpenClaw's current 8 GiB minimum recommendation for local models. A Groq Free trial is documented as a possible limited option only after owner approval and Global Zero Data Retention is enabled; its current 100-request/day quota is not unlimited service. See [the model-provider decision](docs/MODEL_PROVIDER_DECISION.md).
+
 ## Deployment gates
 
 Before any deployment:
