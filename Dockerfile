@@ -9,17 +9,13 @@ COPY --chown=node:node src/ /app/bridge/src/
 COPY --chown=node:node scripts/start-bridge.mjs /app/bridge/scripts/start-bridge.mjs
 COPY --chown=node:node scripts/start-stack.mjs /app/bridge/scripts/start-stack.mjs
 
-RUN install -d -m 0700 -o node -g node \\
-      /data/openclaw \\
-      /data/workspace \\
-      /data/auth-profile-secrets \\
-      /data/bridge
+RUN install -d -m 0700 -o node -g node /data/openclaw /data/workspace /data/auth-profile-secrets /data/bridge
 
-ENV OPENCLAW_STATE_DIR=/data/openclaw \\
-    OPENCLAW_WORKSPACE_DIR=/data/workspace \\
-    OPENCLAW_AUTH_PROFILE_SECRET_DIR=/data/auth-profile-secrets \\
-    OPENCLAW_GATEWAY_PORT=18789 \\
-    BRIDGE_STATE_DIR=/data/bridge
+ENV OPENCLAW_STATE_DIR=/data/openclaw
+ENV OPENCLAW_WORKSPACE_DIR=/data/workspace
+ENV OPENCLAW_AUTH_PROFILE_SECRET_DIR=/data/auth-profile-secrets
+ENV OPENCLAW_GATEWAY_PORT=18789
+ENV BRIDGE_STATE_DIR=/data/bridge
 
 EXPOSE 8080
 
