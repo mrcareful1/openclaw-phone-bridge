@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ensureGroqModelConfig, gateGroqEnvironment } from "../src/model-config.mjs";
+import { ensureGroqModelConfig, gateGroqEnvironment, createProcessEnvironments } from "../src/model-config.mjs";
 
 test("Groq model config is not created without an API key or explicit ZDR confirmation", async t => {
   const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
@@ -50,4 +50,32 @@ test("Groq API key is withheld from the Gateway unless Free plan and ZDR are exp
   const allowed = gateGroqEnvironment({ ...original, GROQ_FREE_PLAN_CONFIRMED: "1", GROQ_ZDR_CONFIRMED: "1" });
   assert.equal(allowed.GROQ_API_KEY, "private-test-key");
   assert.equal(original.GROQ_API_KEY, "private-test-key");
+});
+
+test("Gateway and bridge receive only the secrets they need", () => {
+  const source = {
+    OPENCLAW_GATEWAY_TOKEN: "gateway-secret",
+    OPENCLAW_STATE_DIR: "/data/openclaw",
+    OPENCLAW_WORKSPACE_DIR: "/data/workspace",
+    OPENCLAW_AUTH_PROFILE_SECRET_DIR: "/data/auth",
+    GROQ_API_KEY: "model-secret",
+    GROQ_FREE_PLAN_CONFIRMED: "1",
+    GROQ_ZDR_CONFIRMED: "1",
+    BRIDGE_OWNER_TOKEN: "owner-secret",
+    BRIDGE_DEVICE_STORE_KEY: "device-secret",
+    BRIDGE_REPLAY_STORE_KEY: "replay-secret",
+    BRIDGE_STATE_DIR: "/data/bridge",
+    ALTARE: "1"
+  };
+  const { gateway, bridge } = createProcessEnvironments(source);
+  assert.equal(gateway.GROQ_API_KEY, "model-secret");
+  assert.equal(gateway.OPENCLAW_STATE_DIR, "/data/openclaw");
+  assert.equal(gateway.BRIDGE_OWNER_TOKEN, undefined);
+  assert.equal(gateway.BRIDGE_DEVICE_STORE_KEY, undefined);
+  assert.equal(bridge.OPENCLAW_GATEWAY_TOKEN, "gateway-secret");
+  assert.equal(bridge.BRIDGE_OWNER_TOKEN, "owner-secret");
+  assert.equal(bridge.BRIDGE_DEVICE_STORE_KEY, "device-secret");
+  assert.equal(bridge.GROQ_API_KEY, undefined);
+  assert.equal(bridge.GROQ_FREE_PLAN_CONFIRMED, undefined);
+  assert.equal(bridge.OPENCLAW_STATE_DIR, undefined);
 });
