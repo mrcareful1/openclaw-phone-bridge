@@ -2,7 +2,7 @@ name: Node checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'rebuild/**']
   pull_request:
     branches: [main]
 
