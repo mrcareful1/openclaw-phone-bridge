@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { ensureGroqModelConfig } from "../src/model-config.mjs";
 
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN;
 const gatewayPort = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789);
@@ -14,6 +15,16 @@ if (process.env.ALTARE !== "1" || !process.env.SERVER_PORT || !process.env.ALTAR
 }
 
 const env = { ...process.env, OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
+const modelConfig = await ensureGroqModelConfig({
+  stateDir: process.env.OPENCLAW_STATE_DIR || "/data/openclaw",
+  groqApiKey: process.env.GROQ_API_KEY,
+  zdrConfirmed: process.env.GROQ_ZDR_CONFIRMED
+});
+if (modelConfig.configured) {
+  process.stdout.write(`Owner-approved Groq Free model configured: ${modelConfig.model}.\\n`);
+} else if (process.env.GROQ_API_KEY && modelConfig.reason === "zdr_not_confirmed") {
+  process.stderr.write("Groq key is present but model use is disabled until Global ZDR is confirmed.\\n");
+}
 let stopping = false;
 let exitResolve;
 const completion = new Promise(resolve => { exitResolve = resolve; });
