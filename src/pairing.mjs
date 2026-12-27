@@ -39,7 +39,7 @@ export function createPairingManager({
       if (item.expiresAt <= current) pending.delete(id);
     }
     for (const [id, item] of approved) {
-      if (item.expiresAt <= current) {
+      if (item.expiresAt <= current && !item.claiming) {
         item.credential = "";
         approved.delete(id);
       }
@@ -118,11 +118,18 @@ export function createPairingManager({
         }
         return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       }
+      if (item.claiming) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
+      item.claiming = true;
       const credential = item.credential;
-      const device = await deviceStore.addDevice({ name: item.name, key: credential });
-      approved.delete(requestId);
-      item.credential = "";
-      return { ok: true, device, credential };
+      try {
+        const device = await deviceStore.addDevice({ name: item.name, key: credential });
+        approved.delete(requestId);
+        item.credential = "";
+        return { ok: true, device, credential };
+      } catch (error) {
+        item.claiming = false;
+        throw error;
+      }
     },
 
     rejectPairing({ requestId }) {
