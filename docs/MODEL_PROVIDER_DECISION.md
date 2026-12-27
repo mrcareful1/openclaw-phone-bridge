@@ -13,9 +13,9 @@ Status: no model provider is configured. No API key has been created, requested,
 
 ## Local inference is not a safe assumption on the current free host
 
-- Altare Always Free currently documents a shared team pool of 6 GB memory, 150% CPU and 10 GB disk.
+- Altare's official pages currently conflict: the pricing and free-package help pages list 4 GiB RAM, 125% CPU, 15 GiB disk and one server slot, while another resource page lists 6 GB RAM, 150% CPU and 10 GB disk. The live account console is authoritative; do not assume the larger allocation.
 - OpenClaw's current local-model guide recommends at least 8 GiB of memory for its smallest recommended model, leaving additional memory for the Gateway, runtime, context cache and tools.
-- Therefore, do not install a local model into the 6 GB Altare app and claim it is production-ready. A separately owned device/server with enough memory could be evaluated later, but that would be a separate always-on dependency.
+- Either published Altare memory figure is below that recommendation. Do not install a local model on Altare Always Free and claim it is production-ready. A separately owned device/server with enough memory could be evaluated later, but that would be a separate always-on dependency.
 
 ## Candidate for limited, owner-approved testing: Groq Free
 
