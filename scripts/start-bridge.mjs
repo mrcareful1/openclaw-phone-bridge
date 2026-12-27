@@ -11,8 +11,26 @@ if (missing.length) {
   process.stderr.write(`Missing required environment secrets: ${missing.join(", ")}\n`);
   process.exitCode = 1;
 } else {
-  const stateDir = process.env.BRIDGE_STATE_DIR || path.join(os.homedir(), ".openclaw-phone-bridge");
-  const port = Number(process.env.BRIDGE_PORT || 18790);
+  const publicOrigin = process.env.BRIDGE_PUBLIC_ORIGIN;
+  const publicMode = Boolean(publicOrigin);
+  if (publicMode && (process.env.ALTARE !== "1" || !process.env.PORT)) {
+    throw new Error("Public bridge mode requires Altare's HTTPS app environment and assigned PORT.");
+  }
+  if (publicMode) {
+    const parsedOrigin = new URL(publicOrigin);
+    if (parsedOrigin.protocol !== "https:" || !parsedOrigin.hostname.endsWith(".go.altare.global")) {
+      throw new Error("Public bridge mode is restricted to an HTTPS Altare app hostname.");
+    }
+  }
+  const stateDir = process.env.BRIDGE_STATE_DIR ||
+    (process.env.ALTARE === "1" ? "/data/bridge" : path.join(os.homedir(), ".openclaw-phone-bridge"));
+  const port = Number(publicMode ? process.env.PORT : (process.env.BRIDGE_PORT || 18790));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Bridge port must be a valid assigned TCP port.");
+  }
+  if (process.env.ALTARE === "1" && !stateDir.startsWith("/data/")) {
+    throw new Error("Altare bridge state must be stored under the configured persistent /data folder.");
+  }
   const deviceStore = createDeviceStore({
     filePath: path.join(stateDir, "devices.enc"),
     masterKey: process.env.BRIDGE_DEVICE_STORE_KEY
@@ -36,7 +54,9 @@ if (missing.length) {
     gatewayUrl: process.env.OPENCLAW_GATEWAY_TOKEN
       ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
       : undefined,
-    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
+    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN,
+    bindHost: publicMode ? "0.0.0.0" : "127.0.0.1",
+    publicOrigin
   });
 
   try {
