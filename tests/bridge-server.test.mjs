@@ -1,9 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, request as createHttpRequest } from "node:http";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
+function rawRequest(url, { method = "GET", headers = {}, body } = {}) {
+  const target = new URL(url);
+  return new Promise((resolve, reject) => {
+    const request = createHttpRequest({
+      hostname: target.hostname,
+      port: Number(target.port),
+      path: target.pathname,
+      method,
+      headers
+    }, response => {
+      const chunks = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+        text: Buffer.concat(chunks).toString("utf8")
+      }));
+    });
+    request.on("error", reject);
+    if (body !== undefined) request.write(body);
+    request.end();
+  });
+}
+
 function setup(maxBodyBytes = 64 * 1024, options = {}) {
   const pending = new Map();
   const approvedRequests = new Map();
