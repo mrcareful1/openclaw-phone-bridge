@@ -42,3 +42,10 @@ export async function ensureGroqModelConfig({ stateDir, groqApiKey, zdrConfirmed
     await unlink(temporaryPath).catch(() => {});
   }
 }
+
+/** Never pass a Groq key to the Gateway unless the owner attests to Global ZDR. */
+export function gateGroqEnvironment(environment) {
+  const gated = { ...environment };
+  if (gated.GROQ_ZDR_CONFIRMED !== "1") delete gated.GROQ_API_KEY;
+  return gated;
+}
