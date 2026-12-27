@@ -33,18 +33,20 @@ test("existing OpenClaw configuration is never overwritten by provider bootstrap
   const configPath = path.join(stateDir, "openclaw.json");
   const existing = JSON.stringify({ agents: { defaults: { model: { primary: "custom/provider" } } } });
   await writeFile(configPath, existing, { mode: 0o600 });
-  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", zdrConfirmed: "1" });
+  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", freePlanConfirmed: "1", zdrConfirmed: "1" });
   assert.deepEqual(result, { configured: false, reason: "existing_config_preserved" });
   assert.equal(await readFile(configPath, "utf8"), existing);
 });
 
-test("Groq API key is withheld from the Gateway unless ZDR is explicitly confirmed", () => {
+test("Groq API key is withheld from the Gateway unless Free plan and ZDR are explicitly confirmed", () => {
   const original = { GROQ_API_KEY: "private-test-key", OTHER_SETTING: "keep" };
   const denied = gateGroqEnvironment(original);
   assert.equal(denied.GROQ_API_KEY, undefined);
   assert.equal(denied.OTHER_SETTING, "keep");
   const zdrOnly = gateGroqEnvironment({ ...original, GROQ_ZDR_CONFIRMED: "1" });
   assert.equal(zdrOnly.GROQ_API_KEY, undefined);
+  const freePlanOnly = gateGroqEnvironment({ ...original, GROQ_FREE_PLAN_CONFIRMED: "1" });
+  assert.equal(freePlanOnly.GROQ_API_KEY, undefined);
   const allowed = gateGroqEnvironment({ ...original, GROQ_FREE_PLAN_CONFIRMED: "1", GROQ_ZDR_CONFIRMED: "1" });
   assert.equal(allowed.GROQ_API_KEY, "private-test-key");
   assert.equal(original.GROQ_API_KEY, "private-test-key");
