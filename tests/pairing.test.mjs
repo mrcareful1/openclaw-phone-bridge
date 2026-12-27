@@ -143,3 +143,31 @@ test("concurrent approval attempts can register a pairing request only once", as
   assert.equal(claimed.ok, true);
   assert.equal(added.length, 1);
 });
+
+test("concurrent one-time claims register a device only once", async () => {
+  let releaseAdd;
+  let addStarted;
+  const started = new Promise(resolve => { addStarted = resolve; });
+  const gate = new Promise(resolve => { releaseAdd = resolve; });
+  const added = [];
+  const manager = createPairingManager({
+    deviceStore: {
+      async addDevice(record) {
+        added.push(record);
+        addStarted();
+        await gate;
+        return { id: "single-device", name: record.name, status: "active" };
+      }
+    },
+    approveOwner: async () => true
+  });
+  const request = manager.requestPairing({ name: "Owner phone" });
+  await manager.approvePairing({ requestId: request.requestId });
+  const first = manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode });
+  await started;
+  const second = await manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode });
+  assert.deepEqual(second, { ok: false, reason: "approval_not_ready_or_code_invalid" });
+  releaseAdd();
+  assert.equal((await first).ok, true);
+  assert.equal(added.length, 1);
+});
