@@ -153,9 +153,15 @@ export function createBridgeServer({
   async function forwardChat(body, response) {
     if (!gatewayEndpoint) return json(response, 503, { error: "gateway_not_configured" });
     const payload = parseJson(body);
-    if (!Array.isArray(payload.messages) || payload.messages.length < 1 ||
+    if (Object.keys(payload).some(key => key !== "model" && key !== "messages") ||
+        !Array.isArray(payload.messages) || payload.messages.length < 1 ||
+        payload.messages.length > 20 ||
         (payload.model !== undefined && payload.model !== "openclaw/default") ||
-        payload.stream === true) {
+        payload.messages.some(message =>
+          !message || typeof message !== "object" || Array.isArray(message) ||
+          Object.keys(message).some(key => key !== "role" && key !== "content") ||
+          message.role !== "user" || typeof message.content !== "string" ||
+          !message.content.trim() || message.content.length > 8000)) {
       return json(response, 400, { error: "invalid_chat_request" });
     }
     payload.model = "openclaw/default";
@@ -212,6 +218,9 @@ export function createBridgeServer({
         return json(response, 400, { error: "invalid_host_header" });
       }
       if (url.search || url.hash) return json(response, 400, { error: "query_or_fragment_not_allowed" });
+      if (!allowRate(`incoming:${request.socket.remoteAddress || "unknown"}`, 600, 60_000)) {
+        return json(response, 429, { error: "request_rate_limited" });
+      }
       const rawBody = await readBody(request, maxBodyBytes);
 
       if (request.method === "GET" && url.pathname === "/owner") {
@@ -311,6 +320,9 @@ export function createBridgeServer({
           return json(response, 200, { ok: true, gateway: await gatewayReadiness() });
         }
         if (request.method === "POST" && url.pathname === "/v1/chat/completions") {
+          if (!allowRate(`chat-device:${device.id}`, 30, 60_000)) {
+            return json(response, 429, { error: "device_chat_rate_limited" });
+          }
           return forwardChat(rawBody, response);
         }
       }
