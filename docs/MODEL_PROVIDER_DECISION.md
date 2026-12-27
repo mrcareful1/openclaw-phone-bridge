@@ -37,10 +37,11 @@ Status: no model provider is configured. No API key has been created, requested,
 1. Owner confirms that a third-party model provider may process non-sensitive prompts.
 2. Owner creates a Groq Free account without adding a payment method and creates an API key.
 3. Owner enables Global Zero Data Retention and confirms the setting.
-4. Store `GROQ_API_KEY` only as an encrypted Altare app secret; never put it in the Android app, logs or repository.
+4. Store `GROQ_API_KEY` only as an encrypted Altare app secret; never put it in the Android app, logs or repository. The Gateway will receive the key only when both owner-attestation variables `GROQ_FREE_PLAN_CONFIRMED=1` and `GROQ_ZDR_CONFIRMED=1` are present. These flags are not provider-verifiable; they record the owner's confirmation.
 5. Configure only `groq/openai/gpt-oss-120b`; do not configure paid fallbacks or billing.
 6. Verify the model can complete a tool-call test and that quota exhaustion fails safely.
-7. Until these gates pass, the Gateway may start and the Android bridge may connect, but AI replies are not considered operational.
+7. The startup code never overwrites an existing OpenClaw config. It creates the Groq default only on a fresh state directory after both attestations are present; otherwise it withholds the API key from the Gateway.
+8. Until these gates pass, the Gateway may start and the Android bridge may connect, but AI replies are not considered operational.
 
 ## References
 
