@@ -26,14 +26,16 @@ The repository contains:
 - Encrypted device and replay stores with restrictive file permissions.
 - One-time device pairing codes with expiry, attempt limits and owner approval.
 - A native Android companion foundation with Android Keystore-backed credential storage and signed requests.
+- A supervised Docker image based on the official OpenClaw image, with Gateway loopback binding and a single HTTPS bridge ingress.
+- Persistent state paths for OpenClaw config, workspace, auth-profile secrets and encrypted bridge state.
 - Read-only Gateway health/readiness diagnostics.
 - Automated Node and Android CI checks.
 
-These components are implementation foundations, not proof of a live phone-to-Gateway deployment. The Android app, remote transport, persistent cloud deployment and live Gateway connection still require target-environment verification.
+These components are implementation foundations, not proof of a live phone-to-Gateway deployment. The Docker image and Android app are still subject to CI and device verification. Remote transport, persistent cloud deployment and live Gateway connection have not been tested in Altare.
 
 ## Hosting decision
 
-Altare Always Free is the current hosting candidate under review. Official documentation describes persistent app processes, Docker Apps, durable data folders, HTTPS/WebSockets and private networking. The published free resource figures differ between current documentation and marketing/help pages; the live account console must be checked before any app is created.
+Altare Always Free is the current hosting candidate under review. Official documentation describes persistent app processes, Docker Apps, durable data folders, HTTPS/WebSockets and private networking. The published free resource figures differ between current documentation and marketing/help pages; the live account console must be checked before any app is created. Altare Docker Apps require the app to listen on `SERVER_PORT`, and expose the app URL through `ALTARE_URL`.
 
 A draft review is tracked in [PR #24](https://github.com/mrcareful1/openclaw-phone-bridge/pull/24). No Altare account, app, image, credentials or production service has been created. No existing phone data has been moved.
 
@@ -43,7 +45,7 @@ Before any deployment:
 1. Verify the owner's account and live Always Free allocation; no card, billing profile, paid upgrade or paid resource may be required.
 2. Verify the official OpenClaw image, architecture, digest, runtime user, startup command and disk requirements.
 3. Prove durable state/workspace persistence across restart and redeploy.
-4. Prove authenticated HTTPS/WSS, native Gateway pairing, bridge authentication, rate limits and unauthenticated-request rejection.
+4. Prove authenticated HTTPS, strict forwarded-header handling, native Gateway token auth, device pairing, bridge authentication, rate limits and unauthenticated-request rejection.
 5. Prove encrypted off-provider backup and isolated restore using synthetic data.
 6. Obtain explicit owner approval before connecting real channels, tokens, message history or personal data.
 
