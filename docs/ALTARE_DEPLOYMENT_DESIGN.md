@@ -62,9 +62,9 @@ This topology avoids buying another public port and avoids relying on an Android
 
 ## Backup and recovery design
 
-- Altare Always Free includes three offsite snapshot slots shared by the team. A manual snapshot before an image upgrade or migration is a zero-spend rollback layer, subject to available slots.
-- Do not enable automatic daily snapshots: Altare currently lists them at 1.67 bolts per day per app on Always Free. No bolts or paid add-ons are authorized.
-- Always Free also includes 10 GB of U3 object storage. This is a possible destination for encrypted OpenClaw full archives, but no bucket, access key, upload routine or restore drill has been created or tested.
+- Altare's free-package help page currently lists three snapshot slots per server. A manual snapshot before an image upgrade or migration is a supplementary rollback layer, subject to the live account's available slots and limits.
+- Do not enable automatic daily snapshots: the reviewed Altare resource documentation lists a recurring bolt cost. No bolts or paid add-ons are authorized.
+- Always Free includes 10 GB of U3 S3-compatible object storage with no egress fees. It can hold an application-encrypted archive off the app volume, but it remains within Altare's provider boundary and is not an independent-provider copy. No bucket, access key, upload routine or restore drill has been created or tested.
 - Before real data is connected, implement encrypted full-archive backup with `openclaw backup create --verify`, export it off the app volume, and complete an isolated restore drill. OpenClaw archives contain credentials and must be treated as secrets. Never copy live SQLite/WAL files directly.
 - A provider snapshot is not a substitute for an independently encrypted backup that can be restored outside Altare.
 
