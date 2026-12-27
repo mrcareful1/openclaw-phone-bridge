@@ -205,6 +205,9 @@ export function createBridgeServer({
 
   async function handler(request, response) {
     try {
+      if (typeof request.url !== "string" || !request.url.startsWith("/")) {
+        return json(response, 400, { error: "invalid_request_target" });
+      }
       const url = new URL(request.url, "http://127.0.0.1");
       if (publicEndpoint) {
         if (request.headers.host !== publicEndpoint.host ||
