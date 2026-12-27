@@ -264,7 +264,7 @@ export function createBridgeServer({
           return json(response, 429, { error: "pairing_claim_rate_limited" });
         }
         const body = parseJson(rawBody);
-        const result = pairingManager.claimCredential({
+        const result = await pairingManager.claimCredential({
           requestId: body.requestId,
           pairingCode: body.pairingCode
         });
