@@ -11,10 +11,10 @@ if (missing.length) {
   process.stderr.write(`Missing required environment secrets: ${missing.join(", ")}\n`);
   process.exitCode = 1;
 } else {
-  const publicOrigin = process.env.BRIDGE_PUBLIC_ORIGIN;
+  const publicOrigin = process.env.ALTARE_URL;
   const publicMode = Boolean(publicOrigin);
-  if (publicMode && (process.env.ALTARE !== "1" || !process.env.PORT)) {
-    throw new Error("Public bridge mode requires Altare's HTTPS app environment and assigned PORT.");
+  if (publicMode && (process.env.ALTARE !== "1" || !process.env.SERVER_PORT)) {
+    throw new Error("Public bridge mode requires Altare's HTTPS app environment and SERVER_PORT.");
   }
   if (publicMode) {
     const parsedOrigin = new URL(publicOrigin);
@@ -24,7 +24,7 @@ if (missing.length) {
   }
   const stateDir = process.env.BRIDGE_STATE_DIR ||
     (process.env.ALTARE === "1" ? "/data/bridge" : path.join(os.homedir(), ".openclaw-phone-bridge"));
-  const port = Number(publicMode ? process.env.PORT : (process.env.BRIDGE_PORT || 18790));
+  const port = Number(publicMode ? process.env.SERVER_PORT : (process.env.BRIDGE_PORT || 18790));
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Bridge port must be a valid assigned TCP port.");
   }
