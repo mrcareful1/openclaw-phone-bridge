@@ -20,11 +20,16 @@ class MainActivity : Activity() {
     private lateinit var ownerTokenInput: EditText
     private lateinit var pendingRequests: TextView
     private lateinit var api: BridgeApiClient
+    private lateinit var endpointInput: EditText
+    private lateinit var credentialStore: BridgeCredentialStore
     private lateinit var worker: ExecutorService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        api = BridgeApiClient(BridgeCredentialStore(this))
+        credentialStore = BridgeCredentialStore(this)
+        val preferences = getSharedPreferences("bridge_endpoint", MODE_PRIVATE)
+        val savedEndpoint = preferences.getString("base_url", "http://127.0.0.1:18790/")!!
+        api = BridgeApiClient(credentialStore, savedEndpoint)
         worker = Executors.newSingleThreadExecutor()
 
         val content = LinearLayout(this).apply {
@@ -63,6 +68,17 @@ class MainActivity : Activity() {
         }
 
         content.addView(heading("OpenClaw Phone Bridge"))
+        content.addView(heading("Bridge connection"))
+        endpointInput = field("https://your-app.go.altare.global")
+        endpointInput.setText(savedEndpoint)
+        content.addView(endpointInput)
+        action("Connect to bridge", capture = { endpointInput.text.toString().trim() }) { endpoint ->
+            val candidate = BridgeApiClient(credentialStore, endpoint)
+            val gatewayState = candidate.checkConnection()
+            api = candidate
+            preferences.edit().putString("base_url", candidate.ownerConsoleUrl.removeSuffix("owner")).apply()
+            "Connected to bridge. Gateway: $gatewayState\\nOwner console: ${candidate.ownerConsoleUrl}"
+        }
         status = TextView(this).apply {
             text = "Local bridge: 127.0.0.1:18790\nNot yet paired."
             textSize = 15f
@@ -149,7 +165,7 @@ class MainActivity : Activity() {
                     .setMessage("This removes the encrypted credential from this phone. The owner may still need to revoke the device at the bridge.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        BridgeCredentialStore(this@MainActivity).clear()
+                        credentialStore.clear()
                         status.text = "Local pairing cleared."
                     }
                     .show()
