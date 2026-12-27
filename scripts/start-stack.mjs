@@ -15,6 +15,9 @@ if (process.env.ALTARE !== "1" || !process.env.SERVER_PORT || !process.env.ALTAR
 }
 
 const env = { ...process.env, OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
+if (process.env.GROQ_ZDR_CONFIRMED !== "1") {
+  delete env.GROQ_API_KEY;
+}
 const modelConfig = await ensureGroqModelConfig({
   stateDir: process.env.OPENCLAW_STATE_DIR || "/data/openclaw",
   groqApiKey: process.env.GROQ_API_KEY,
