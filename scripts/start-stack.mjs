@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { ensureGroqModelConfig, gateGroqEnvironment } from "../src/model-config.mjs";
+import { ensureGroqModelConfig, createProcessEnvironments } from "../src/model-config.mjs";
 
 const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN;
 const gatewayPort = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789);
@@ -14,7 +14,9 @@ if (process.env.ALTARE !== "1" || !process.env.SERVER_PORT || !process.env.ALTAR
   throw new Error("This production stack requires the verified Altare Docker App environment.");
 }
 
-const env = { ...gateGroqEnvironment(process.env), OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
+const childEnvironments = createProcessEnvironments(process.env);
+childEnvironments.gateway.OPENCLAW_GATEWAY_PORT = String(gatewayPort);
+childEnvironments.bridge.OPENCLAW_GATEWAY_PORT = String(gatewayPort);
 const modelConfig = await ensureGroqModelConfig({
   stateDir: process.env.OPENCLAW_STATE_DIR || "/data/openclaw",
   groqApiKey: process.env.GROQ_API_KEY,
@@ -37,8 +39,8 @@ function stopChildren(signal = "SIGTERM") {
   }
 }
 
-function start(name, command, args) {
-  const child = spawn(command, args, { cwd: "/app", env, stdio: "inherit" });
+function start(name, command, args, childEnv) {
+  const child = spawn(command, args, { cwd: "/app", env: childEnv, stdio: "inherit" });
   children.set(name, child);
   child.once("error", error => {
     if (stopping) return;
@@ -63,7 +65,7 @@ const gateway = start("OpenClaw Gateway", process.execPath, [
   "--port", String(gatewayPort),
   "--auth", "token",
   "--allow-unconfigured"
-]);
+], childEnvironments.gateway);
 
 let gatewayReady = false;
 for (let attempt = 0; attempt < 60 && !gatewayReady && !stopping; attempt += 1) {
@@ -87,7 +89,7 @@ if (!gatewayReady && !stopping) {
 }
 
 if (gatewayReady && !stopping) {
-  start("Phone bridge", process.execPath, ["/app/bridge/scripts/start-bridge.mjs"]);
+  start("Phone bridge", process.execPath, ["/app/bridge/scripts/start-bridge.mjs"], childEnvironments.bridge);
   process.stdout.write("OpenClaw Gateway and authenticated phone bridge are running.\n");
 }
 
