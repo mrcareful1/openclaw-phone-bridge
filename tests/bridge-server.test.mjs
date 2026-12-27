@@ -221,17 +221,17 @@ test("public mode requires an explicit HTTPS origin and binds only when configur
   assert.equal(address.host, "0.0.0.0");
   const url = `http://127.0.0.1:${address.port}/healthz`;
 
-  const missingTlsProof = await fetch(url, {
+  const missingTlsProof = await rawRequest(url, {
     headers: { host: "bridge-test.go.altare.global" }
   });
   assert.equal(missingTlsProof.status, 400);
 
-  const wrongHost = await fetch(url, {
+  const wrongHost = await rawRequest(url, {
     headers: { host: "attacker.example", "x-forwarded-proto": "https" }
   });
   assert.equal(wrongHost.status, 400);
 
-  const wrongOrigin = await fetch(url, {
+  const wrongOrigin = await rawRequest(url, {
     headers: {
       host: "bridge-test.go.altare.global",
       "x-forwarded-proto": "https",
@@ -240,15 +240,15 @@ test("public mode requires an explicit HTTPS origin and binds only when configur
   });
   assert.equal(wrongOrigin.status, 400);
 
-  const valid = await fetch(url, {
+  const valid = await rawRequest(url, {
     headers: {
       host: "bridge-test.go.altare.global",
       "x-forwarded-proto": "https",
       origin: "https://bridge-test.go.altare.global"
     }
   });
-  assert.equal(valid.status, 200, await valid.clone().text());
-  assert.equal(valid.headers.get("strict-transport-security"), "max-age=300");
+  assert.equal(valid.status, 200, valid.text);
+  assert.equal(valid.headers["strict-transport-security"], "max-age=300");
 });
 
 test("public mode rate-limits unauthenticated pairing creation", async t => {
@@ -265,14 +265,14 @@ test("public mode rate-limits unauthenticated pairing creation", async t => {
     "content-type": "application/json"
   };
   for (let i = 0; i < 5; i += 1) {
-    const response = await fetch(url, {
+    const response = await rawRequest(url, {
       method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
     });
-    assert.equal(response.status, 201, await response.clone().text());
+    assert.equal(response.status, 201, response.text);
   }
-  const limited = await fetch(url, {
+  const limited = await rawRequest(url, {
     method: "POST", headers, body: JSON.stringify({ name: "Android phone" })
   });
   assert.equal(limited.status, 429);
-  assert.equal((await limited.json()).error, "pairing_request_rate_limited");
+  assert.equal(JSON.parse(limited.text).error, "pairing_request_rate_limited");
 });
