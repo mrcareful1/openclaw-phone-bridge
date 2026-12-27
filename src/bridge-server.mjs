@@ -4,6 +4,7 @@ import { verifyRequestDurable } from "./durable-request-auth.mjs";
 import { OWNER_UI_HTML } from "./owner-ui.mjs";
 
 const HOST = "127.0.0.1";
+const PUBLIC_HOST = "0.0.0.0";
 const MAX_BODY_BYTES = 64 * 1024;
 
 function json(response, status, value) {
@@ -57,7 +58,9 @@ export function createBridgeServer({
   ownerToken,
   gatewayUrl,
   gatewayToken,
-  maxBodyBytes = MAX_BODY_BYTES
+  maxBodyBytes = MAX_BODY_BYTES,
+  bindHost = HOST,
+  publicOrigin
 }) {
   if (!deviceStore || typeof deviceStore.getDevice !== "function" ||
       typeof deviceStore.listDevices !== "function") {
@@ -75,6 +78,37 @@ export function createBridgeServer({
   }
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > MAX_BODY_BYTES) {
     throw new TypeError("maxBodyBytes must be between 1 and 65536.");
+  }
+  if (bindHost !== HOST && bindHost !== PUBLIC_HOST) {
+    throw new TypeError("Bridge bind host must be loopback or the explicit public-interface mode.");
+  }
+  let publicEndpoint = null;
+  if (bindHost === PUBLIC_HOST) {
+    try { publicEndpoint = new URL(publicOrigin); } catch {
+      throw new TypeError("Public bridge mode requires a valid HTTPS publicOrigin.");
+    }
+    if (publicEndpoint.protocol !== "https:" || publicEndpoint.username || publicEndpoint.password ||
+        publicEndpoint.pathname !== "/" || publicEndpoint.search || publicEndpoint.hash) {
+      throw new TypeError("Public bridge origin must be an HTTPS origin without path, query or credentials.");
+    }
+  } else if (publicOrigin !== undefined) {
+    throw new TypeError("publicOrigin is allowed only in explicit public-interface mode.");
+  }
+  const rateBuckets = new Map();
+  function allowRate(key, limit, windowMs) {
+    const now = Date.now();
+    for (const [bucketKey, bucket] of rateBuckets) {
+      if (bucket.resetAt <= now) rateBuckets.delete(bucketKey);
+    }
+    let bucket = rateBuckets.get(key);
+    if (!bucket) {
+      if (rateBuckets.size >= 2048) return false;
+      bucket = { count: 0, resetAt: now + windowMs };
+      rateBuckets.set(key, bucket);
+    }
+    if (bucket.count >= limit) return false;
+    bucket.count += 1;
+    return true;
   }
   let gatewayEndpoint = null;
   if (gatewayUrl !== undefined || gatewayToken !== undefined) {
@@ -154,7 +188,15 @@ export function createBridgeServer({
   async function handler(request, response) {
     try {
       const url = new URL(request.url, "http://127.0.0.1");
-      if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
+      if (publicEndpoint) {
+        if (request.headers.host !== publicEndpoint.host ||
+            request.headers["x-forwarded-proto"] !== "https" ||
+            (request.headers["x-forwarded-host"] !== undefined && request.headers["x-forwarded-host"] !== publicEndpoint.host) ||
+            (request.headers.origin !== undefined && request.headers.origin !== publicEndpoint.origin)) {
+          return json(response, 400, { error: "invalid_public_origin_or_transport" });
+        }
+        response.setHeader("strict-transport-security", "max-age=300");
+      } else if (request.headers.host !== `127.0.0.1:${request.socket.localPort}`) {
         return json(response, 400, { error: "invalid_host_header" });
       }
       if (url.search || url.hash) return json(response, 400, { error: "query_or_fragment_not_allowed" });
@@ -175,6 +217,9 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
+        if (!allowRate(`pairing-request:${request.socket.remoteAddress || "unknown"}`, 5, 60_000)) {
+          return json(response, 429, { error: "pairing_request_rate_limited" });
+        }
         const body = parseJson(rawBody);
         const requestInfo = pairingManager.requestPairing({ name: body.name });
         return json(response, 201, requestInfo);
@@ -209,6 +254,9 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/claim") {
+        if (!allowRate(`pairing-claim:${request.socket.remoteAddress || "unknown"}`, 10, 60_000)) {
+          return json(response, 429, { error: "pairing_claim_rate_limited" });
+        }
         const body = parseJson(rawBody);
         const result = pairingManager.claimCredential({
           requestId: body.requestId,
@@ -286,13 +334,13 @@ export function createBridgeServer({
       }
       await new Promise((resolve, reject) => {
         server.once("error", reject);
-        server.listen(port, HOST, () => {
+        server.listen(port, bindHost, () => {
           server.removeListener("error", reject);
           resolve();
         });
       });
       const address = server.address();
-      return { host: HOST, port: address.port };
+      return { host: bindHost, port: address.port };
     },
     async close() {
       if (!server.listening) return;
