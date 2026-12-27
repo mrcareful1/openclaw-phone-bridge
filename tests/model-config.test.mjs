@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { ensureGroqModelConfig } from "../src/model-config.mjs";
+
+test("Groq model config is not created without an API key or explicit ZDR confirmation", async t => {
+  const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  assert.deepEqual(await ensureGroqModelConfig({ stateDir }), { configured: false, reason: "no_provider_key" });
+  assert.deepEqual(await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key" }), { configured: false, reason: "zdr_not_confirmed" });
+  await assert.rejects(readFile(path.join(stateDir, "openclaw.json")), { code: "ENOENT" });
+});
+
+test("Groq Free model config is created with owner ZDR confirmation and restrictive permissions", async t => {
+  const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", zdrConfirmed: "1" });
+  assert.deepEqual(result, { configured: true, model: "groq/openai/gpt-oss-120b" });
+  const configPath = path.join(stateDir, "openclaw.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  assert.equal(config.gateway.mode, "local");
+  assert.equal(config.agents.defaults.model.primary, "groq/openai/gpt-oss-120b");
+  assert.equal((await stat(configPath)).mode & 0o777, 0o600);
+  assert.equal(JSON.stringify(config).includes("test-key"), false);
+});
+
+test("existing OpenClaw configuration is never overwritten by provider bootstrap", async t => {
+  const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
+  t.after(() => rm(stateDir, { recursive: true, force: true }));
+  const configPath = path.join(stateDir, "openclaw.json");
+  const existing = JSON.stringify({ agents: { defaults: { model: { primary: "custom/provider" } } } });
+  await writeFile(configPath, existing, { mode: 0o600 });
+  const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", zdrConfirmed: "1" });
+  assert.deepEqual(result, { configured: false, reason: "existing_config_preserved" });
+  assert.equal(await readFile(configPath, "utf8"), existing);
+});
