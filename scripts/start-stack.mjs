@@ -1,0 +1,92 @@
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+
+const gatewayToken = process.env.OPENCLAW_GATEWAY_TOKEN;
+const gatewayPort = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789);
+if (typeof gatewayToken !== "string" || gatewayToken.length < 24) {
+  throw new Error("OPENCLAW_GATEWAY_TOKEN must be a private token of at least 24 characters.");
+}
+if (!Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) {
+  throw new Error("OPENCLAW_GATEWAY_PORT must be a valid TCP port.");
+}
+if (process.env.ALTARE !== "1" || !process.env.SERVER_PORT || !process.env.ALTARE_URL) {
+  throw new Error("This production stack requires the verified Altare Docker App environment.");
+}
+
+const env = { ...process.env, OPENCLAW_GATEWAY_PORT: String(gatewayPort) };
+let stopping = false;
+let exitResolve;
+const completion = new Promise(resolve => { exitResolve = resolve; });
+const children = new Map();
+
+function stopChildren(signal = "SIGTERM") {
+  for (const child of children.values()) {
+    if (child.exitCode === null && child.signalCode === null) child.kill(signal);
+  }
+}
+
+function start(name, command, args) {
+  const child = spawn(command, args, { cwd: "/app", env, stdio: "inherit" });
+  children.set(name, child);
+  child.once("error", error => {
+    if (stopping) return;
+    process.stderr.write(`${name} process failed to start: ${error.message}\\n`);
+    stopping = true;
+    stopChildren();
+    exitResolve(1);
+  });
+  child.once("exit", (code, signal) => {
+    if (stopping) return;
+    process.stderr.write(`${name} exited unexpectedly (code=${code}, signal=${signal}).\\n`);
+    stopping = true;
+    stopChildren();
+    exitResolve(code === 0 ? 1 : (code ?? 1));
+  });
+  return child;
+}
+
+const gateway = start("OpenClaw Gateway", process.execPath, [
+  "/app/openclaw.mjs", "gateway",
+  "--bind", "loopback",
+  "--port", String(gatewayPort),
+  "--auth", "token",
+  "--allow-unconfigured"
+]);
+
+let gatewayReady = false;
+for (let attempt = 0; attempt < 60 && !gatewayReady && !stopping; attempt += 1) {
+  if (gateway.exitCode !== null || gateway.signalCode !== null) break;
+  try {
+    const response = await fetch(`http://127.0.0.1:${gatewayPort}/healthz`, {
+      signal: AbortSignal.timeout(1500),
+      redirect: "error"
+    });
+    gatewayReady = response.ok;
+  } catch {
+    await delay(1000);
+  }
+}
+
+if (!gatewayReady && !stopping) {
+  process.stderr.write("OpenClaw Gateway did not become healthy within 60 seconds.\\n");
+  stopping = true;
+  stopChildren();
+  exitResolve(1);
+}
+
+if (gatewayReady && !stopping) {
+  start("Phone bridge", process.execPath, ["/app/bridge/scripts/start-bridge.mjs"]);
+  process.stdout.write("OpenClaw Gateway and authenticated phone bridge are running.\\n");
+}
+
+process.once("SIGTERM", () => {
+  if (!stopping) { stopping = true; stopChildren(); exitResolve(0); }
+});
+process.once("SIGINT", () => {
+  if (!stopping) { stopping = true; stopChildren(); exitResolve(0); }
+});
+
+const exitCode = await completion;
+stopping = true;
+stopChildren();
+process.exitCode = exitCode;
