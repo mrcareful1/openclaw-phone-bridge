@@ -60,6 +60,14 @@ This topology avoids buying another public port and avoids relying on an Android
 - Do not store SQLite/WAL data in object storage, network filesystems or a remote database mount.
 - Keep the app in the lowest-risk region that is actually included on Always Free; do not assume region availability or latency from the marketing page.
 
+## Backup and recovery design
+
+- Altare Always Free includes three offsite snapshot slots shared by the team. A manual snapshot before an image upgrade or migration is a zero-spend rollback layer, subject to available slots.
+- Do not enable automatic daily snapshots: Altare currently lists them at 1.67 bolts per day per app on Always Free. No bolts or paid add-ons are authorized.
+- Always Free also includes 10 GB of U3 object storage. This is a possible destination for encrypted OpenClaw full archives, but no bucket, access key, upload routine or restore drill has been created or tested.
+- Before real data is connected, implement encrypted full-archive backup with `openclaw backup create --verify`, export it off the app volume, and complete an isolated restore drill. OpenClaw archives contain credentials and must be treated as secrets. Never copy live SQLite/WAL files directly.
+- A provider snapshot is not a substitute for an independently encrypted backup that can be restored outside Altare.
+
 ## Explicitly not in scope
 
 - No direct public Gateway port or unauthenticated WebSocket.
@@ -84,6 +92,7 @@ Free-account mobile verification must be completed by the owner in Altare's offi
 
 - Altare plans: https://docs.altare.gg/platform/plans
 - Altare resources: https://docs.altare.gg/platform/resources
+- OpenClaw backups: https://docs.openclaw.ai/install/backups
 - Altare Docker Apps: https://docs.altare.gg/apps/docker
 - Altare Private Networking: https://docs.altare.gg/networking
 - Altare Mesh: https://docs.altare.gg/networking/mesh
