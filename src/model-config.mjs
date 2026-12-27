@@ -28,7 +28,7 @@ export async function ensureGroqModelConfig({ stateDir, groqApiKey, zdrConfirmed
     agents: { defaults: { model: { primary: DEFAULT_MODEL } } }
   };
   try {
-    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\\n`, {
+    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, {
       encoding: "utf8", mode: 0o600, flag: "wx"
     });
     try {
