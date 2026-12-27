@@ -41,7 +41,7 @@ A draft review is tracked in [PR #24](https://github.com/mrcareful1/openclaw-pho
 
 ## Model provider
 
-No model provider is configured. Local inference is not assumed on Altare Always Free because its 6 GB memory pool is below OpenClaw's current 8 GiB minimum recommendation for local models. A Groq Free trial is documented as a possible limited option only after owner approval and Global Zero Data Retention is enabled; its current 100-request/day quota is not unlimited service. See [the model-provider decision](docs/MODEL_PROVIDER_DECISION.md).
+No model provider is configured. Local inference is not assumed on Altare Always Free: its current pricing/help pages list 4 GiB while another official resource page lists 6 GB, and both are below OpenClaw's current 8 GiB minimum recommendation for local models. A Groq Free trial is documented as a possible limited option only after owner approval and Global Zero Data Retention is enabled; its current 100-request/day quota is not unlimited service. See [the model-provider decision](docs/MODEL_PROVIDER_DECISION.md).
 
 ## Deployment gates
 
