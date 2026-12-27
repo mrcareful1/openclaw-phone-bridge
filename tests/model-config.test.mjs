@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ensureGroqModelConfig } from "../src/model-config.mjs";
+import { ensureGroqModelConfig, gateGroqEnvironment } from "../src/model-config.mjs";
 
 test("Groq model config is not created without an API key or explicit ZDR confirmation", async t => {
   const stateDir = await mkdtemp(path.join(os.tmpdir(), "openclaw-model-config-"));
@@ -35,4 +35,14 @@ test("existing OpenClaw configuration is never overwritten by provider bootstrap
   const result = await ensureGroqModelConfig({ stateDir, groqApiKey: "test-key", zdrConfirmed: "1" });
   assert.deepEqual(result, { configured: false, reason: "existing_config_preserved" });
   assert.equal(await readFile(configPath, "utf8"), existing);
+});
+
+test("Groq API key is withheld from the Gateway unless ZDR is explicitly confirmed", () => {
+  const original = { GROQ_API_KEY: "private-test-key", OTHER_SETTING: "keep" };
+  const denied = gateGroqEnvironment(original);
+  assert.equal(denied.GROQ_API_KEY, undefined);
+  assert.equal(denied.OTHER_SETTING, "keep");
+  const allowed = gateGroqEnvironment({ ...original, GROQ_ZDR_CONFIRMED: "1" });
+  assert.equal(allowed.GROQ_API_KEY, "private-test-key");
+  assert.equal(original.GROQ_API_KEY, "private-test-key");
 });
