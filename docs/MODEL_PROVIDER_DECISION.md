@@ -23,7 +23,7 @@ Status: no model provider is configured. No API key has been created, requested,
 - Groq's current official Free Plan table lists 10 requests/minute, 100 requests/day, 8,000 tokens/minute and 200,000 tokens/day for GPT-OSS 120B and GPT-OSS 20B. Quotas are organization-wide and can change; check the actual account Limits page before use.
 - Groq's Billing FAQ says moving from Free to Developer requires adding a valid payment method. Do not upgrade; no payment method is to be added.
 - Groq says inference inputs/outputs are not retained by default except limited reliability/abuse logging. Its Data Controls allow all customers to enable Zero Data Retention (ZDR), which disables that retention. ZDR must be enabled and verified in the owner's console before any real personal or business data is sent.
-- Groq states it does not use customer data to train its models. Its current Trust Center says processing/data location is in the United States; the owner must explicitly accept that processing location.
+- Groq states it does not use customer data to train its models. Its data page says retained customer data is stored in US GCP buckets; its Trust Center lists inference data centers in the US, Australia, Canada, Finland and Saudi Arabia. ZDR prevents retention of inputs/outputs for reliability and abuse monitoring, but does not prevent provider processing or establish a guaranteed processing region. No region pinning has been confirmed for the Free plan.
 - This is suitable only for an initial controlled trial, not a promise of unlimited or always-available inference. The 100-request daily quota is a material constraint for an autonomous messaging assistant.
 
 ## Other free options reviewed
