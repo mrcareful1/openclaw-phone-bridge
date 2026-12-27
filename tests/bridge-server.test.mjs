@@ -276,3 +276,21 @@ test("public mode rate-limits unauthenticated pairing creation", async t => {
   assert.equal(limited.status, 429);
   assert.equal(JSON.parse(limited.text).error, "pairing_request_rate_limited");
 });
+
+test("owner authentication failures are rate-limited", async t => {
+  const { bridge } = setup();
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const url = `http://127.0.0.1:${address.port}/v1/devices`;
+  for (let i = 0; i < 30; i += 1) {
+    const response = await fetch(url, {
+      headers: { authorization: "Bearer incorrect-owner-token" }
+    });
+    assert.equal(response.status, 401);
+  }
+  const limited = await fetch(url, {
+    headers: { authorization: "Bearer incorrect-owner-token" }
+  });
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).error, "owner_authentication_rate_limited");
+});
