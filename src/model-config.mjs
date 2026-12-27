@@ -50,3 +50,20 @@ export function gateGroqEnvironment(environment) {
   if (gated.GROQ_FREE_PLAN_CONFIRMED !== "1" || gated.GROQ_ZDR_CONFIRMED !== "1") delete gated.GROQ_API_KEY;
   return gated;
 }
+
+
+/** Keep provider credentials away from the bridge and bridge secrets away from the Gateway. */
+export function createProcessEnvironments(environment) {
+  const gateway = gateGroqEnvironment(environment);
+  const bridge = { ...environment };
+  for (const key of Object.keys(gateway)) {
+    if (key.startsWith("BRIDGE_")) delete gateway[key];
+  }
+  for (const key of Object.keys(bridge)) {
+    if (key.startsWith("GROQ_")) delete bridge[key];
+  }
+  delete bridge.OPENCLAW_STATE_DIR;
+  delete bridge.OPENCLAW_WORKSPACE_DIR;
+  delete bridge.OPENCLAW_AUTH_PROFILE_SECRET_DIR;
+  return { gateway, bridge };
+}
