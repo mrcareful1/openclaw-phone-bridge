@@ -5,9 +5,27 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-/** Loopback-only native API client. No remote host or redirect is accepted. */
-class BridgeApiClient(private val store: BridgeCredentialStore) {
-    private val baseUrl = URL("http://127.0.0.1:18790/")
+/** Native API client. Allows local development or HTTPS on an Altare app domain only. */
+class BridgeApiClient(
+    private val store: BridgeCredentialStore,
+    baseUrlValue: String = "http://127.0.0.1:18790/"
+) {
+    private val baseUrl = URL(baseUrlValue.trimEnd('/') + "/").also { endpoint ->
+        val local = endpoint.protocol == "http" && endpoint.host == "127.0.0.1" && endpoint.port == 18790
+        val hosted = endpoint.protocol == "https" && endpoint.host.endsWith(".go.altare.global") && endpoint.port == -1
+        require((local || hosted) && endpoint.userInfo == null && endpoint.path == "/" &&
+            endpoint.query == null && endpoint.ref == null) {
+            "Use the local development address or an HTTPS Altare app address."
+        }
+    }
+
+    val ownerConsoleUrl: String
+        get() = URL(baseUrl, "owner").toString()
+
+    fun checkConnection(): String {
+        val result = exchange("GET", "/healthz", ByteArray(0), emptyMap())
+        return result.optString("gateway", "unknown")
+    }
 
     data class PairingChallenge(val requestId: String, val pairingCode: String)
 

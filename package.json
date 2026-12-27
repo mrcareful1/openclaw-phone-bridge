@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Free-first local diagnostics and secure connectivity foundation for an Android-hosted OpenClaw Gateway",
+  "description": "Free-first secure Android companion and control bridge for a persistent OpenClaw Gateway",
   "scripts": {
     "check:gateway": "node scripts/check-gateway.mjs",
     "start:bridge": "node scripts/start-bridge.mjs",

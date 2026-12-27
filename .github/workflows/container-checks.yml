@@ -1,0 +1,60 @@
+name: Container checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production container
+        run: docker build --pull -t openclaw-phone-bridge:ci .
+      - name: Smoke-test Gateway, HTTPS edge contract and bridge auth
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+          REPLAY_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+          GATEWAY_TOKEN="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          OWNER_TOKEN="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          docker run -d --name openclaw-bridge-ci -p 8080:8080 \
+            -e ALTARE=1 \
+            -e ALTARE_URL=https://bridge-ci.go.altare.global \
+            -e SERVER_PORT=8080 \
+            -e OPENCLAW_GATEWAY_TOKEN="$GATEWAY_TOKEN" \
+            -e BRIDGE_DEVICE_STORE_KEY="$DEVICE_KEY" \
+            -e BRIDGE_REPLAY_STORE_KEY="$REPLAY_KEY" \
+            -e BRIDGE_OWNER_TOKEN="$OWNER_TOKEN" \
+            openclaw-phone-bridge:ci
+          cleanup() { docker logs openclaw-bridge-ci || true; docker rm -f openclaw-bridge-ci >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS -H 'Host: bridge-ci.go.altare.global' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/healthz -o /tmp/bridge-health.json; then
+              ready=1
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' openclaw-bridge-ci)" != true ]; then
+              echo 'Container exited before becoming healthy.'
+              exit 1
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          node -e 'const x=require("/tmp/bridge-health.json"); if(x.ok!==true || x.service!=="openclaw-phone-bridge") process.exit(1)'
+          owner_status="$(curl -sS -o /tmp/owner.html -w '%{http_code}' -H 'Host: bridge-ci.go.altare.global' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/owner)"
+          test "$owner_status" = 200
+          grep -q 'Owner Console' /tmp/owner.html
+          denied_status="$(curl -sS -o /tmp/denied.json -w '%{http_code}' -H 'Host: bridge-ci.go.altare.global' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/v1/pairing/pending)"
+          test "$denied_status" = 401
+          bad_origin_status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/healthz)"
+          test "$bad_origin_status" = 400
+          missing_tls_status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: bridge-ci.go.altare.global' http://127.0.0.1:8080/healthz)"
+          test "$missing_tls_status" = 400
+          echo 'Container smoke tests passed.'
