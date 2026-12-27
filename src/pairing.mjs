@@ -95,23 +95,17 @@ export function createPairingManager({
       }
 
       const key = createDeviceKey();
-      try {
-        const device = await deviceStore.addDevice({ name: item.name, key });
-        approved.set(requestId, {
-          codeHash: item.codeHash,
-          credential: key,
-          device,
-          expiresAt: item.expiresAt,
-          attempts: 0
-        });
-        return { ok: true, device };
-      } catch (error) {
-        key.fill?.(0);
-        throw error;
-      }
+      approved.set(requestId, {
+        codeHash: item.codeHash,
+        credential: key,
+        name: item.name,
+        expiresAt: item.expiresAt,
+        attempts: 0
+      });
+      return { ok: true, device: { name: item.name, status: "approved_pending_claim" } };
     },
 
-    claimCredential({ requestId, pairingCode }) {
+    async claimCredential({ requestId, pairingCode }) {
       expire();
       const item = approved.get(requestId);
       if (!item) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
@@ -124,10 +118,11 @@ export function createPairingManager({
         }
         return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       }
-      approved.delete(requestId);
       const credential = item.credential;
+      const device = await deviceStore.addDevice({ name: item.name, key: credential });
+      approved.delete(requestId);
       item.credential = "";
-      return { ok: true, device: item.device, credential };
+      return { ok: true, device, credential };
     },
 
     rejectPairing({ requestId }) {
