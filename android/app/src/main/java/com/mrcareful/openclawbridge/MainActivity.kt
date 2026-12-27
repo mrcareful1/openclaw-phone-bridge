@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                 requestIdInput.setText(challenge.requestId)
                 codeInput.setText(challenge.pairingCode)
             }
-            "Pairing request created. Approve this device in the owner console.\n\nRequest ID: ${challenge.requestId}\nPairing code: ${challenge.pairingCode}\n\nOwner console: http://127.0.0.1:18790/owner"
+            "Pairing request created. Approve this device in the owner console.\n\nRequest ID: ${challenge.requestId}\nPairing code: ${challenge.pairingCode}\n\nOwner console: ${api.ownerConsoleUrl}"
         }
 
         content.addView(heading("2. Claim after owner approval"))
