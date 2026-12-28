@@ -122,28 +122,43 @@ export function createPairingManager({
 
     async claimCredential({ requestId, pairingCode }) {
       await cleanupExpired();
-      const receipt = await pairingStore.transact(state => {
+      const outcome = await pairingStore.transact(state => {
         const existing = state.receipts.find(item => item.requestId === requestId);
-        if (existing) return codeMatches(pairingCode, existing.codeHash) ? existing : null;
+        if (existing) {
+          if (codeMatches(pairingCode, existing.codeHash)) return { receipt: existing };
+          existing.attempts += 1;
+          if (existing.attempts >= MAX_ATTEMPTS) {
+            state.receipts = state.receipts.filter(item => item.requestId !== requestId);
+            return { revokeDeviceId: existing.deviceId };
+          }
+          return {};
+        }
 
         const item = state.approved.find(entry => entry.requestId === requestId);
-        if (!item) return null;
+        if (!item) return {};
         if (!codeMatches(pairingCode, item.codeHash)) {
           item.attempts += 1;
           if (item.attempts >= MAX_ATTEMPTS) {
             state.approved = state.approved.filter(entry => entry.requestId !== requestId);
           }
-          return null;
+          return {};
         }
         state.approved = state.approved.filter(entry => entry.requestId !== requestId);
-        const credential = createDeviceKey();
         const claim = {
           requestId, deviceId: requestId, name: item.name,
-          credential, codeHash: item.codeHash, expiresAt: item.expiresAt
+          credential: createDeviceKey(), codeHash: item.codeHash,
+          expiresAt: item.expiresAt, attempts: 0
         };
         state.receipts.push(claim);
-        return claim;
+        return { receipt: claim };
       });
+      if (outcome.revokeDeviceId) {
+        if (typeof deviceStore.revokeDevice !== "function") {
+          throw new Error("Pairing lockout requires device revocation support.");
+        }
+        await deviceStore.revokeDevice(outcome.revokeDeviceId);
+      }
+      const receipt = outcome.receipt;
       if (!receipt) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
 
       // The encrypted receipt is committed before device registration. Retrying
