@@ -29,25 +29,27 @@ class BridgeApiClientTest {
         val deviceId = "123e4567-e89b-42d3-a456-426614174000"
         val confirms = AtomicInteger()
         val statuses = AtomicInteger()
+        val confirmationVerified = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
         server.createContext("/v1/pairing/claim") { exchange ->
             respond(exchange, 200, """{"ok":true,"device":{"id":"$deviceId","name":"Test phone"},"credential":"$credential"}""")
         }
         server.createContext("/v1/pairing/confirm") { exchange ->
-            assertNotNull("Credential must be saved before confirmation", store.saved)
-            val saved = store.saved!!
+            val saved = store.saved
             val body = exchange.requestBody.use { it.readBytes() }
-            assertEquals("{}", String(body, Charsets.UTF_8))
             val timestamp = exchange.requestHeaders.getFirst("x-bridge-timestamp")
             val nonce = exchange.requestHeaders.getFirst("x-bridge-nonce")
             val signature = exchange.requestHeaders.getFirst("x-bridge-signature")
-            assertEquals(deviceId, exchange.requestHeaders.getFirst("x-bridge-device"))
-            val expected = BridgeRequestSigner.signWithNonce(
-                saved.credential, "POST", "/v1/pairing/confirm",
-                timestamp.toLong(), body, nonce
-            ).signature
-            assertEquals(expected, signature)
+            if (saved != null && String(body, Charsets.UTF_8) == "{}" &&
+                exchange.requestHeaders.getFirst("x-bridge-device") == deviceId &&
+                timestamp != null && nonce != null && signature != null) {
+                val expected = BridgeRequestSigner.signWithNonce(
+                    saved.credential, "POST", "/v1/pairing/confirm",
+                    timestamp.toLong(), body, nonce
+                ).signature
+                if (expected == signature) confirmationVerified.incrementAndGet()
+            }
             if (confirms.incrementAndGet() == 1) {
                 // The server processes confirmation but the response is lost.
                 exchange.close()
@@ -68,6 +70,7 @@ class BridgeApiClientTest {
 
             assertEquals("ready", api.status())
             assertEquals(2, confirms.get())
+            assertEquals(2, confirmationVerified.get())
             assertEquals(1, statuses.get())
             assertNotNull(store.saved)
         } finally {
