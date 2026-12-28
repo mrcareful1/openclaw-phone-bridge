@@ -62,3 +62,20 @@ test("refuses malformed scopes, wrong keys, and tampered grant vaults", async t 
   await (await import("node:fs/promises")).writeFile(f.filePath, JSON.stringify(envelope));
   await assert.rejects(f.store.listGrants(), /authentication failed/u);
 });
+
+test("retains encrypted append-only grant and revoke audit events", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await f.store.grantScope({ deviceId: "device-1", scope, allowModelContext: true });
+  await f.store.grantScope({ deviceId: "device-1", scope: { ...scope, namespace: "updated" } });
+  await f.store.revokeScope({ deviceId: "device-1" });
+  const events = await f.store.listAudit();
+  assert.deepEqual(events.map(event => event.action), ["grant", "grant", "revoke"]);
+  assert.equal(events[0].allowModelContext, true);
+  assert.equal(events[1].scope.namespace, "updated");
+  assert.equal(events[2].scope.namespace, "updated");
+  const raw = await readFile(f.filePath, "utf8");
+  assert.equal(raw.includes("device-1"), false);
+  const reopened = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
+  assert.deepEqual(await reopened.listAudit(), events);
+  assert.deepEqual(await reopened.listGrants(), []);
+});
