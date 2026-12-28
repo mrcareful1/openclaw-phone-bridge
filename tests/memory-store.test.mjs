@@ -122,9 +122,11 @@ test("encrypted backup restore is atomic on capacity or version conflicts", asyn
   const backup = await source.store.exportEncryptedScope({ scope });
   await assert.rejects(target.store.importEncryptedScope({ scope, backup }), /capacity exceeded/u);
   assert.deepEqual(await target.store.getCurrent({ scope }), []);
-  await target.store.record({ ...record, memoryId: "portable-a", content: "Different local version." });
-  await assert.rejects(target.store.importEncryptedScope({ scope, backup }), /conflicts with an existing/u);
-  assert.equal((await target.store.history({ scope, memoryId: "portable-a" })).length, 1);
+  const conflictTarget = await fixture(10, source.masterKey);
+  t.after(() => rm(conflictTarget.dir, { recursive: true, force: true }));
+  await conflictTarget.store.record({ ...record, memoryId: "portable-a", content: "Different local version." });
+  await assert.rejects(conflictTarget.store.importEncryptedScope({ scope, backup }), /conflicts with an existing/u);
+  assert.equal((await conflictTarget.store.history({ scope, memoryId: "portable-a" })).length, 1);
 });
 
 test("deletes one memory and its full version history only after explicit confirmation", async t => {
@@ -147,7 +149,7 @@ test("purges only expired records within the exact scope after explicit confirma
   await f.store.record({ ...record, memoryId: "expired-new", expiresAt: "2026-12-20T00:00:00.000Z" });
   await f.store.record({ ...record, memoryId: "no-expiry" });
   await f.store.record({ ...record, scope: other, memoryId: "other-expired", expiresAt: "2026-12-01T00:00:00.000Z" });
-  await assert.rejects(f.store.purgeExpired({ scope, expiredBefore: "2026-12-10T00:00:00Z", reason: "Retention policy" }), /confirmation required/u);
+  await assert.rejects(f.store.purgeExpired({ scope, expiredBefore: "2026-12-10T00:00:00Z", reason: "Retention policy" }), /confirmation is required/u);
   const result = await f.store.purgeExpired({
     scope, expiredBefore: "2026-12-10T00:00:00Z", confirm: true, reason: "Approved retention policy"
   });
