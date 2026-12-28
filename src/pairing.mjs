@@ -195,6 +195,7 @@ export function createPairingManager({
 
     async confirmClaim({ deviceId }) {
       if (typeof deviceId !== "string" || !deviceId) return { ok: false };
+      await cleanupExpired();
       const confirmed = await pairingStore.transact(state => {
         const item = state.receipts.find(entry => entry.deviceId === deviceId);
         if (!item || item.status === "revoking") return false;
