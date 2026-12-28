@@ -99,6 +99,7 @@ export function createBridgeServer({
       (typeof memoryGrantStore.grantScope !== "function" ||
        typeof memoryGrantStore.revokeScope !== "function" ||
        typeof memoryGrantStore.getScopeForDevice !== "function" ||
+       typeof memoryGrantStore.getModelContextScopeForDevice !== "function" ||
        typeof memoryGrantStore.listGrants !== "function")) {
     throw new TypeError("Memory grant store must provide grant, revoke, lookup, and list methods.");
   }
@@ -286,7 +287,8 @@ export function createBridgeServer({
             typeof body.scope.ownerId !== "string" || !body.scope.ownerId.trim() || body.scope.ownerId.length > 128 ||
             !["person", "project", "business", "owner"].includes(body.scope.subjectType) ||
             typeof body.scope.subjectId !== "string" || !body.scope.subjectId.trim() || body.scope.subjectId.length > 128 ||
-            typeof body.scope.namespace !== "string" || !body.scope.namespace.trim() || body.scope.namespace.length > 128) {
+            typeof body.scope.namespace !== "string" || !body.scope.namespace.trim() || body.scope.namespace.length > 128 ||
+            (body.allowModelContext !== undefined && typeof body.allowModelContext !== "boolean")) {
           return json(response, 400, { error: "invalid_memory_grant" });
         }
         const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
@@ -294,7 +296,7 @@ export function createBridgeServer({
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         const device = await deviceStore.getDevice(body.deviceId);
         if (!device) return json(response, 404, { error: "active_device_not_found" });
-        const grant = await memoryGrantStore.grantScope({ deviceId: body.deviceId, scope: body.scope });
+        const grant = await memoryGrantStore.grantScope({ deviceId: body.deviceId, scope: body.scope, allowModelContext: body.allowModelContext === true });
         return json(response, 200, { grant });
       }
 
