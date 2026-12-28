@@ -177,6 +177,19 @@ export function createPairingManager({
       const device = await deviceStore.addDevice({
         id: receipt.deviceId, name: receipt.name, key: receipt.credential
       });
+      const ready = await pairingStore.transact(state => {
+        const current = state.receipts.find(item => item.deviceId === receipt.deviceId);
+        if (!current || current.status !== "registering") return false;
+        current.status = "pending";
+        return true;
+      });
+      if (!ready) {
+        if (typeof deviceStore.revokeDevice === "function") await deviceStore.revokeDevice(receipt.deviceId);
+        await pairingStore.transact(state => {
+          state.receipts = state.receipts.filter(item => item.deviceId !== receipt.deviceId);
+        });
+        return { ok: false, reason: "approval_not_ready_or_code_invalid" };
+      }
       return { ok: true, device, credential: receipt.credential };
     },
 
