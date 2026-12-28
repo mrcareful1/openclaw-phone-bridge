@@ -3,6 +3,7 @@ import os from "node:os";
 import { createDeviceStore } from "../src/device-store.mjs";
 import { createReplayStore } from "../src/replay-store.mjs";
 import { createPairingManager } from "../src/pairing.mjs";
+import { createPairingStore } from "../src/pairing-store.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
 import { createMemoryStore } from "../src/memory-store.mjs";
 import { createMemoryGrantStore } from "../src/memory-grant-store.mjs";
@@ -24,6 +25,10 @@ if (missing.length) {
   const replayStore = createReplayStore({
     filePath: path.join(stateDir, "replays.enc"),
     masterKey: process.env.BRIDGE_REPLAY_STORE_KEY
+  });
+  const pairingStore = createPairingStore({
+    filePath: path.join(stateDir, "pairing.enc"),
+    masterKey: process.env.BRIDGE_DEVICE_STORE_KEY
   });
 
   const memorySecrets = ["BRIDGE_MEMORY_STORE_KEY", "BRIDGE_MEMORY_GRANTS_KEY"];
@@ -57,6 +62,7 @@ if (missing.length) {
   // approval route. The pairing manager itself never trusts the device code.
   const pairingManager = createPairingManager({
     deviceStore,
+    pairingStore,
     approveOwner: async () => true
   });
   const bridge = createBridgeServer({
