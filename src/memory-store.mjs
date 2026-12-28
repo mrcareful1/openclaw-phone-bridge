@@ -169,6 +169,46 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
         return { format: FORMAT, exportedAt: new Date().toISOString(), scope: { ...scope }, records: records.map(r => ({ ...r })) };
       });
     }
+    exportEncryptedScope({ scope } = {}) {
+      return serial(async () => {
+        validateScope(scope);
+        const records = (await load()).filter(r => scopeMatches(r, scope));
+        return seal(records, key);
+      });
+    },
+    importEncryptedScope({ scope, backup, now = new Date() } = {}) {
+      return serial(async () => {
+        validateScope(scope);
+        if (typeof backup !== "string" || backup.length > 25_000_000) throw new TypeError("An encrypted memory backup string is required.");
+        const timestamp = new Date(now);
+        if (!Number.isFinite(timestamp.getTime())) throw new TypeError("Invalid import timestamp.");
+        const incoming = unseal(backup, key);
+        if (incoming.some(r => !scopeMatches(r, scope))) throw new Error("Backup contains records outside the requested exact scope.");
+        const seen = new Map();
+        for (const item of incoming) {
+          const prior = seen.get(item.versionId);
+          if (prior && JSON.stringify(prior) !== JSON.stringify(item)) throw new Error("Backup contains conflicting duplicate version IDs.");
+          seen.set(item.versionId, item);
+        }
+        const records = await load();
+        const byVersion = new Map(records.map(r => [r.versionId, r]));
+        const additions = [];
+        for (const item of seen.values()) {
+          const existing = byVersion.get(item.versionId);
+          if (existing) {
+            if (JSON.stringify(existing) !== JSON.stringify(item)) throw new Error("Import conflicts with an existing memory version.");
+            continue;
+          }
+          if (records.some(r => r.memoryId === item.memoryId && !scopeMatches(r, scope))) {
+            throw new Error("Memory ID cannot cross owner, subject, or namespace scopes.");
+          }
+          additions.push(item);
+        }
+        if (records.length + additions.length > maxRecords) throw new Error("Memory vault capacity exceeded; refusing partial import.");
+        if (additions.length) await save([...records, ...additions]);
+        return { imported: additions.length, alreadyPresent: seen.size - additions.length, totalInScope: records.filter(r => scopeMatches(r, scope)).length + additions.length };
+      });
+    }
   });
 }
 export function createMemoryStoreMasterKey() {
