@@ -6,9 +6,19 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /** Loopback-only native API client. No remote host or redirect is accepted. */
-class BridgeApiClient(private val store: BridgeCredentialStore) {
-    private val baseUrl = URL("http://127.0.0.1:18790/")
+class BridgeApiClient(
+    private val store: BridgeCredentialRepository,
+    private val baseUrl: URL = URL("http://127.0.0.1:18790/")
+) {
     @Volatile private var confirmationComplete = false
+
+    init {
+        require(baseUrl.protocol == "http" && baseUrl.host == "127.0.0.1" &&
+            baseUrl.userInfo == null && baseUrl.path == "/" &&
+            baseUrl.query == null && baseUrl.ref == null) {
+            "Only the loopback HTTP bridge is allowed"
+        }
+    }
 
     data class PairingChallenge(val requestId: String, val pairingCode: String)
 
