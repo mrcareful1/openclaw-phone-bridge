@@ -127,7 +127,8 @@ class BridgeApiClient(
     private fun isRevokedPairing(error: Throwable): Boolean {
         val message = error.message.orEmpty()
         return message.contains("pairing_claim_expired_or_revoked") ||
-            message.contains("device_authentication_failed")
+            message.contains("device_authentication_failed") ||
+            message.contains("Pairing expired or was revoked")
     }
 
     private fun signedRequest(
