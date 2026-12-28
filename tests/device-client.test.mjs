@@ -10,8 +10,8 @@ import { createBridgeDeviceClient } from "../src/device-client.mjs";
 test("device client completes owner-approved pairing and signs requests with Web Crypto", async t => {
   const deviceRecords = new Map();
   const deviceStore = {
-    async addDevice({ name, key }) {
-      const device = { id: "paired-device", name, key, status: "active" };
+    async addDevice({ id, name, key }) {
+      const device = { id, name, key, status: "active" };
       deviceRecords.set(device.id, device);
       return { id: device.id, name, status: "active" };
     },
@@ -72,8 +72,9 @@ test("device client completes owner-approved pairing and signs requests with Web
   assert.equal(approved.credential, undefined);
 
   const claim = await client.claimPairing(challenge);
-  assert.equal(claim.device.id, "paired-device");
-  assert.equal(secureRecord.deviceId, "paired-device");
+  assert.equal(claim.device.id, challenge.requestId);
+  assert.equal(claim.confirmationPending, false);
+  assert.equal(secureRecord.deviceId, challenge.requestId);
   assert.equal(typeof secureRecord.credential, "string");
 
   const status = await client.request({ method: "GET", path: "/v1/status" });
