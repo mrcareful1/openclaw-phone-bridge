@@ -74,7 +74,7 @@ export function createReplayStore({ filePath, masterKey, maxEntries = DEFAULT_MA
   let queue = Promise.resolve();
 
   function serial(operation) {
-    const result = queue.then(operation);
+    const result = queue.then(() => withFileLock(filePath, operation));
     queue = result.catch(() => {});
     return result;
   }
