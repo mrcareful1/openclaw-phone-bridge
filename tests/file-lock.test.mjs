@@ -6,6 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createMemoryStore, createMemoryStoreMasterKey } from "../src/memory-store.mjs";
+import { createDeviceStore, createDeviceStoreMasterKey } from "../src/device-store.mjs";
+import { createReplayStore, createReplayStoreMasterKey } from "../src/replay-store.mjs";
+import { randomBytes } from "node:crypto";
 
 function runChild(args) {
   return new Promise((resolve, reject) => {
@@ -15,7 +18,22 @@ function runChild(args) {
   });
 }
 
-test("independent Node processes do not lose concurrent memory writes", async t => {
+
+function runChildCapture(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--input-type=module", "-e", args.script, ...args.values], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    child.once("error", reject);
+    child.once("exit", code => {
+      if (code !== 0) return reject(new Error("Child exited " + code + ": " + stderr));
+      try { resolve(JSON.parse(stdout)); } catch { reject(new Error("Child returned invalid JSON: " + stdout)); }
+    });
+  });
+}
+\ntest("independent Node processes do not lose concurrent memory writes", async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "oc-file-lock-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const filePath = path.join(dir, "private", "vault.enc");
@@ -50,4 +68,49 @@ test("fails closed on an existing lock and never removes it automatically", asyn
   const { withFileLock } = await import("../src/file-lock.mjs");
   await assert.rejects(withFileLock(filePath, async () => "must not run", { timeoutMs: 40 }), /locked by another or interrupted writer/u);
   assert.equal(JSON.parse(await readFile(lockPath, "utf8")).token, "unknown-owner");
+});
+
+test("independent Node processes preserve concurrent device registrations", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oc-device-lock-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "private", "devices.enc");
+  const masterKey = createDeviceStoreMasterKey();
+  const moduleUrl = pathToFileURL(path.resolve("src/device-store.mjs")).href;
+  const script = `
+    const [{ createDeviceStore }, filePath, masterKey, name, key] = await Promise.all([
+      import(process.argv[1]), Promise.resolve(process.argv[2]), Promise.resolve(process.argv[3]),
+      Promise.resolve(process.argv[4]), Promise.resolve(process.argv[5])
+    ]);
+    const store = createDeviceStore({ filePath, masterKey });
+    await store.addDevice({ name, key });
+  `;
+  await Promise.all(["phone-a", "phone-b"].map(name => runChild({
+    script, values: [moduleUrl, filePath, masterKey, name, randomBytes(32).toString("base64url")]
+  })));
+  const store = createDeviceStore({ filePath, masterKey });
+  assert.deepEqual((await store.listDevices()).map(item => item.name).sort(), ["phone-a", "phone-b"]);
+});
+
+test("independent Node processes cannot both claim the same replay nonce", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oc-replay-lock-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "private", "replays.enc");
+  const masterKey = createReplayStoreMasterKey();
+  const moduleUrl = pathToFileURL(path.resolve("src/replay-store.mjs")).href;
+  const script = `
+    const [{ createReplayStore }, filePath, masterKey] = await Promise.all([
+      import(process.argv[1]), Promise.resolve(process.argv[2]), Promise.resolve(process.argv[3])
+    ]);
+    const store = createReplayStore({ filePath, masterKey });
+    const result = await store.claimNonce({
+      deviceId: "device-1", nonce: "cross-process-nonce-1234",
+      nowMs: 1000, expiresAt: 100000
+    });
+    process.stdout.write(JSON.stringify(result));
+  `;
+  const results = await Promise.all([1, 2].map(() => runChildCapture({
+    script, values: [moduleUrl, filePath, masterKey]
+  })));
+  assert.equal(results.filter(item => item.ok).length, 1);
+  assert.equal(results.filter(item => item.reason === "replayed_nonce").length, 1);
 });
