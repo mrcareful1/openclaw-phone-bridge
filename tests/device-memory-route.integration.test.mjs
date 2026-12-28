@@ -46,10 +46,22 @@ test("signed device memory route returns only host-authorized scope and rejects 
   t.after(() => bridge.close());
 
   const timestamp = Date.now();
-  const nonce = "memory-integration-nonce-1";
   const route = "/v1/memory/current";
+  const queryNonce = "memory-integration-nonce-1";
+  const querySignature = signRequest({ key, method: "GET", path: route, timestamp, nonce: queryNonce, body: "" });
+  const queryResponse = await fetch(`http://127.0.0.1:${address.port}${route}?subjectId=contact-b`, {
+    headers: {
+      "x-bridge-device": "device-a",
+      "x-bridge-timestamp": String(timestamp),
+      "x-bridge-nonce": queryNonce,
+      "x-bridge-signature": querySignature
+    }
+  });
+  assert.equal(queryResponse.status, 400);
+
+  const nonce = "memory-integration-nonce-2";
   const signature = signRequest({ key, method: "GET", path: route, timestamp, nonce, body: "" });
-  const response = await fetch(`http://127.0.0.1:${address.port}${route}?subjectId=contact-b`, {
+  const response = await fetch(`http://127.0.0.1:${address.port}${route}`, {
     headers: {
       "x-bridge-device": "device-a",
       "x-bridge-timestamp": String(timestamp),
@@ -66,7 +78,7 @@ test("signed device memory route returns only host-authorized scope and rejects 
     headers: {
       "x-bridge-device": "device-a",
       "x-bridge-timestamp": String(timestamp),
-      "x-bridge-nonce": "memory-integration-nonce-2",
+      "x-bridge-nonce": "memory-integration-nonce-3",
       "x-bridge-signature": "invalid"
     }
   });
