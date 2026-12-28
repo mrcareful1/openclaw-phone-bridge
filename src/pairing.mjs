@@ -94,20 +94,13 @@ export function createPairingManager({
         return { ok: false, reason: "owner_denied" };
       }
 
-      const key = createDeviceKey();
-      try {
-        const device = await deviceStore.addDevice({ name: item.name, key });
-        approved.set(requestId, {
-          codeHash: item.codeHash,
-          name: item.name,
-          expiresAt: item.expiresAt,
-          attempts: 0
-        });
-        return { ok: true, device: { name: item.name, status: "approved_pending_claim" } };
-      } catch (error) {
-        key.fill?.(0);
-        throw error;
-      }
+      approved.set(requestId, {
+        codeHash: item.codeHash,
+        name: item.name,
+        expiresAt: item.expiresAt,
+        attempts: 0
+      });
+      return { ok: true, device: { name: item.name, status: "approved_pending_claim" } };
     },
 
     async claimCredential({ requestId, pairingCode }) {
