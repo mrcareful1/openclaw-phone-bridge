@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
-import { withFileLock } from "./file-lock.mjs";
+import { syncDirectory, withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-memory-grants-v1";
 const KEY_BYTES = 32;
@@ -78,7 +78,7 @@ export function createMemoryGrantStore({ filePath, masterKey } = {}) {
     const handle = await open(temp, "wx", 0o600);
     try { await handle.writeFile(seal(records, key), "utf8"); await handle.sync(); }
     finally { await handle.close(); }
-    try { await rename(temp, filePath); await chmod(filePath, 0o600); }
+    try { await rename(temp, filePath); await chmod(filePath, 0o600); await syncDirectory(directory); }
     catch (error) { await unlink(temp).catch(() => {}); throw error; }
   }
   return Object.freeze({
