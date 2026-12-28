@@ -127,3 +127,33 @@ test("encrypted backup restore is atomic on capacity or version conflicts", asyn
   await assert.rejects(target.store.importEncryptedScope({ scope, backup }), /conflicts with an existing/u);
   assert.equal((await target.store.history({ scope, memoryId: "portable-a" })).length, 1);
 });
+
+test("deletes one memory and its full version history only after explicit confirmation", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  const other = { ...scope, subjectId: "contact-43" };
+  await f.store.record({ ...record, memoryId: "remove-me" });
+  await f.store.record({ ...record, memoryId: "remove-me", content: "Corrected fact." });
+  await f.store.record({ ...record, scope: other, memoryId: "keep-other" });
+  await assert.rejects(f.store.deleteMemory({ scope, memoryId: "remove-me", reason: "Owner request" }), /confirmation required/u);
+  const result = await f.store.deleteMemory({ scope, memoryId: "remove-me", confirm: true, reason: "Owner requested erasure" });
+  assert.equal(result.deletedVersions, 2);
+  assert.deepEqual(await f.store.history({ scope, memoryId: "remove-me" }), []);
+  assert.equal((await f.store.getCurrent({ scope: other })).length, 1);
+});
+
+test("purges only expired records within the exact scope after explicit confirmation", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  const other = { ...scope, subjectId: "contact-43" };
+  await f.store.record({ ...record, memoryId: "expired-old", expiresAt: "2026-12-01T00:00:00.000Z" });
+  await f.store.record({ ...record, memoryId: "expired-new", expiresAt: "2026-12-20T00:00:00.000Z" });
+  await f.store.record({ ...record, memoryId: "no-expiry" });
+  await f.store.record({ ...record, scope: other, memoryId: "other-expired", expiresAt: "2026-12-01T00:00:00.000Z" });
+  await assert.rejects(f.store.purgeExpired({ scope, expiredBefore: "2026-12-10T00:00:00Z", reason: "Retention policy" }), /confirmation required/u);
+  const result = await f.store.purgeExpired({
+    scope, expiredBefore: "2026-12-10T00:00:00Z", confirm: true, reason: "Approved retention policy"
+  });
+  assert.equal(result.deletedVersions, 1);
+  assert.deepEqual(await f.store.history({ scope, memoryId: "expired-old" }), []);
+  assert.equal((await f.store.history({ scope, memoryId: "expired-new" })).length, 1);
+  assert.equal((await f.store.history({ scope: other, memoryId: "other-expired" })).length, 1);
+});
