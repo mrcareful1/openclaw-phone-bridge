@@ -64,6 +64,7 @@ function validateState(value) {
     if (!item || typeof item.requestId !== "string" || typeof item.deviceId !== "string" ||
         typeof item.name !== "string" || typeof item.credential !== "string" ||
         typeof item.codeHash !== "string" || !Number.isSafeInteger(item.expiresAt) ||
+        !Number.isSafeInteger(item.recoveryExpiresAt) || item.recoveryExpiresAt < item.expiresAt ||
         !Number.isSafeInteger(item.attempts) || item.attempts < 0 ||
         !["registering", "pending", "revoking"].includes(item.status)) {
       throw new Error("Pairing vault contains an invalid claim receipt.");
