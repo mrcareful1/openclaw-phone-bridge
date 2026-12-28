@@ -58,7 +58,10 @@ test("binds only to loopback, reports Gateway state, and serves the owner consol
   });
   const owner = await fetch(`http://127.0.0.1:${address.port}/owner`);
   assert.equal(owner.status, 200);
-  assert.match(await owner.text(), /Owner Console/u);
+  const ownerHtml = await owner.text();
+  assert.match(ownerHtml, /Owner Console/u);
+  assert.match(ownerHtml, /Device memory permissions/u);
+  assert.match(ownerHtml, /allowModelContext/u);
 });
 
 test("requires owner authentication to view pending pairings and devices", async t => {
