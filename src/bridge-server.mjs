@@ -78,6 +78,7 @@ export function createBridgeServer({
   gatewayUrl,
   gatewayToken,
   memoryReader,
+  memoryGrantStore,
   maxBodyBytes = MAX_BODY_BYTES
 }) {
   if (!deviceStore || typeof deviceStore.getDevice !== "function" ||
@@ -93,6 +94,13 @@ export function createBridgeServer({
   }
   if (memoryReader !== undefined && typeof memoryReader.readForDevice !== "function") {
     throw new TypeError("Memory reader must provide readForDevice.");
+  }
+  if (memoryGrantStore !== undefined &&
+      (typeof memoryGrantStore.grantScope !== "function" ||
+       typeof memoryGrantStore.revokeScope !== "function" ||
+       typeof memoryGrantStore.getScopeForDevice !== "function" ||
+       typeof memoryGrantStore.listGrants !== "function")) {
+    throw new TypeError("Memory grant store must provide grant, revoke, lookup, and list methods.");
   }
   if (typeof ownerToken !== "string" || ownerToken.length < 32) {
     throw new TypeError("Owner token must contain at least 32 characters.");
@@ -258,6 +266,36 @@ export function createBridgeServer({
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         return json(response, 200, { devices: await deviceStore.listDevices() });
+      }
+
+      if (url.pathname === "/v1/memory/grants") {
+        if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
+        if (request.method !== "GET") return json(response, 405, { error: "method_not_allowed" });
+        const policy = ownerPolicyDecision(request, ownerToken, "read", "memory:grants");
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
+        return json(response, 200, { grants: await memoryGrantStore.listGrants() });
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/memory/grant") {
+        if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
+        const body = parseJson(rawBody);
+        const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
+        const device = await deviceStore.getDevice(body.deviceId);
+        if (!device) return json(response, 404, { error: "active_device_not_found" });
+        const grant = await memoryGrantStore.grantScope({ deviceId: body.deviceId, scope: body.scope });
+        return json(response, 200, { grant });
+      }
+
+      if (request.method === "POST" && url.pathname === "/v1/memory/revoke") {
+        if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
+        const body = parseJson(rawBody);
+        const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
+        return json(response, 200, { revoked: await memoryGrantStore.revokeScope({ deviceId: body.deviceId }) });
       }
 
       if (url.pathname.startsWith("/v1/")) {
