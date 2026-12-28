@@ -34,6 +34,8 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
 
   const denied = await fetch(base + "/v1/memory/grants");
   assert.equal(denied.status, 401);
+  const deniedAudit = await fetch(base + "/v1/memory/audit");
+  assert.equal(deniedAudit.status, 401);
   const deniedGrant = await fetch(base + "/v1/memory/grant", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ deviceId: "device-1", scope })
@@ -99,4 +101,9 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
   });
   assert.equal(deviceRevoked.status, 200);
   assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), null);
+  const finalAudit = await fetch(base + "/v1/memory/audit", {
+    headers: { authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(finalAudit.status, 200);
+  assert.deepEqual((await finalAudit.json()).events.map(event => event.action), ["grant", "grant", "revoke", "grant", "revoke"]);
 });
