@@ -14,6 +14,7 @@ import {
   unlink
 } from "node:fs/promises";
 import path from "node:path";
+import { withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-device-v1";
 const KEY_BYTES = 32;
@@ -85,7 +86,7 @@ function parseRecords(serialized) {
 }
 
 /**
- * Encrypted, single-process device-key registry.
+ * Encrypted, cross-process device-key registry.
  * Pairing code must call addDevice only after explicit owner approval.
  * Keep the master key outside this file (e.g. a protected environment secret).
  */
