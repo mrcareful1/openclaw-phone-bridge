@@ -51,6 +51,8 @@ small{color:#b6c2cf}#status{white-space:pre-wrap}
 <label><input id="memory-context" type="checkbox" style="width:auto"> Also allow this scope in OpenClaw model context</label><br>
 <button id="grant-memory">Grant / update memory access</button>
 <div id="memory-grants"><small>Authenticate to view memory grants.</small></div>
+<h3>Permission audit history</h3>
+<div id="memory-audit"><small>Authenticate to view permission audit.</small></div>
 </section>
 <p id="status" role="status" aria-live="polite"></p>
 <script>
@@ -59,6 +61,7 @@ const pending=document.querySelector("#pending");
 const devices=document.querySelector("#devices");
 const memoryDevice=document.querySelector("#memory-device");
 const memoryGrants=document.querySelector("#memory-grants");
+const memoryAudit=document.querySelector("#memory-audit");
 const status=document.querySelector("#status");
 async function api(path,method="GET",body){
  const headers={authorization:"Bearer "+tokenInput.value};
@@ -136,6 +139,18 @@ async function load(){
  }catch(error){
   memoryGrants.textContent=error.message==="memory_grants_not_configured"?"Encrypted memory integration is not configured.":error.message;
  }
+ memoryAudit.replaceChildren();
+ try{
+  const data=await api("/v1/memory/audit");
+  if(!data.events.length){memoryAudit.textContent="No permission changes recorded."}
+  for(const event of [...data.events].reverse()){
+   const row=document.createElement("div");row.className="item";
+   const title=document.createElement("strong");title.textContent=event.action.toUpperCase()+" · "+event.deviceId;
+   const detail=document.createElement("p");
+   detail.textContent=event.scope.subjectType+"/"+event.scope.subjectId+" · "+event.scope.namespace+" · model context "+(event.allowModelContext?"enabled":"off")+" · "+event.createdAt;
+   row.append(title,detail);memoryAudit.append(row);
+  }
+ }catch(error){memoryAudit.textContent=error.message}
 }
 document.querySelector("#grant-memory").addEventListener("click",async()=>{
  const deviceId=memoryDevice.value;
