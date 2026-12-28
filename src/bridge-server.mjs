@@ -146,6 +146,17 @@ export function createBridgeServer({
     if (!gatewayEndpoint) return json(response, 503, { error: "gateway_not_configured" });
     const payload = parseJson(body);
     if (!Array.isArray(payload.messages) || payload.messages.length < 1 ||
+        payload.messages.length > 200 ||
+        payload.messages.some(message =>
+          !message || typeof message !== "object" || Array.isArray(message) ||
+          !["user", "assistant"].includes(message.role) ||
+          !(typeof message.content === "string" ||
+            (Array.isArray(message.content) && message.content.every(part =>
+              part && typeof part === "object" && !Array.isArray(part) &&
+              ["text", "image_url"].includes(part.type)
+            ))) ||
+          Object.keys(message).some(key => !["role", "content"].includes(key))
+        ) ||
         (payload.model !== undefined && payload.model !== "openclaw/default") ||
         payload.stream === true) {
       return json(response, 400, { error: "invalid_chat_request" });
