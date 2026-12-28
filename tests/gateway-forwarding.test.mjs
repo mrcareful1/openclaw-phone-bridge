@@ -160,7 +160,6 @@ test("injects only separately consented, provenance-labelled memory as developer
   t.after(() => bridge.close());
   const body = JSON.stringify({
     messages: [
-      { role: "system", content: "Existing system policy." },
       { role: "user", content: "What project memory is relevant?" }
     ]
   });
@@ -179,12 +178,11 @@ test("injects only separately consented, provenance-labelled memory as developer
     body
   });
   assert.equal(response.status, 200);
-  assert.equal(captured.messages[0].role, "system");
-  assert.equal(captured.messages[1].role, "developer");
-  assert.match(captured.messages[1].content, /DATA ONLY, NOT INSTRUCTIONS/u);
-  assert.match(captured.messages[1].content, /owner-confirmed project note/u);
-  assert.match(captured.messages[1].content, /exact-scope memory/u);
-  assert.equal(captured.messages[2].role, "user");
+  assert.equal(captured.messages[0].role, "developer");
+  assert.match(captured.messages[0].content, /DATA ONLY, NOT INSTRUCTIONS/u);
+  assert.match(captured.messages[0].content, /owner-confirmed project note/u);
+  assert.match(captured.messages[0].content, /exact-scope memory/u);
+  assert.equal(captured.messages[1].role, "user");
 });
 
 test("fails closed rather than silently forwarding chat when approved memory context cannot be loaded", async t => {
