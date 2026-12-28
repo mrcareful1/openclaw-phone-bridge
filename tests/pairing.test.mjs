@@ -1,5 +1,5 @@
 import test from "node:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -396,4 +396,30 @@ test("expires an interrupted registration after its bounded recovery grace", asy
   assert.deepEqual(await restarted.claimCredential({
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+});
+
+
+test("pairing vault refuses wrong keys and authenticated-data tampering", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-vault-integrity-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "pairing.enc");
+  const masterKey = randomBytes(32).toString("base64url");
+  const store = createPairingStore({ filePath, masterKey });
+  await store.transact(state => {
+    state.pending.push({
+      requestId: "integrity-test", name: "Integrity phone",
+      codeHash: "a".repeat(43), createdAt: Date.now(),
+      expiresAt: Date.now() + PAIRING_DEFAULT_TTL_MS, attempts: 0
+    });
+  });
+
+  const wrongKeyStore = createPairingStore({
+    filePath, masterKey: randomBytes(32).toString("base64url")
+  });
+  await assert.rejects(wrongKeyStore.read(state => state.pending.length), /authentication failed/u);
+
+  const encrypted = await readFile(filePath, "utf8");
+  const tampered = encrypted.replace(/.$/u, encrypted.endsWith("\n") ? " " : "x");
+  await writeFile(filePath, tampered, { mode: 0o600 });
+  await assert.rejects(store.read(state => state.pending.length), /authentication failed/u);
 });
