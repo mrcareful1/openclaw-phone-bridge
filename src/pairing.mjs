@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { createDeviceKey } from "./request-auth.mjs";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
@@ -6,7 +6,12 @@ const MAX_ATTEMPTS = 5;
 const CODE_PATTERN = /^\d{8}$/u;
 
 function hashCode(code) {
-  return createHash("sha256").update(code, "utf8").digest("hex");
+  return createHash("sha256").update(code, "utf8").digest();
+}
+function codeMatches(code, expectedHash) {
+  if (typeof code !== "string" || !CODE_PATTERN.test(code) || !Buffer.isBuffer(expectedHash)) return false;
+  const supplied = hashCode(code);
+  return supplied.length === expectedHash.length && timingSafeEqual(supplied, expectedHash);
 }
 
 /**
@@ -107,7 +112,7 @@ export function createPairingManager({
       const item = approved.get(requestId);
       if (!item) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       if (typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
-          hashCode(pairingCode) !== item.codeHash) {
+          !codeMatches(pairingCode, item.codeHash)) {
         item.attempts += 1;
         if (item.attempts >= MAX_ATTEMPTS) approved.delete(requestId);
         return { ok: false, reason: "approval_not_ready_or_code_invalid" };
@@ -117,12 +122,8 @@ export function createPairingManager({
       // orphan device credential because registration happens only here.
       approved.delete(requestId);
       const credential = createDeviceKey();
-      try {
-        const device = await deviceStore.addDevice({ name: item.name, key: credential });
-        return { ok: true, device, credential };
-      } catch (error) {
-        throw error;
-      }
+      const device = await deviceStore.addDevice({ name: item.name, key: credential });
+      return { ok: true, device, credential };
     },
 
     rejectPairing({ requestId }) {
@@ -132,7 +133,6 @@ export function createPairingManager({
     clearPending() {
       const count = pending.size;
       pending.clear();
-      
       approved.clear();
       return count;
     }
