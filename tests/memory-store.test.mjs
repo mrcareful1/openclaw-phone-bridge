@@ -95,3 +95,35 @@ test("serializes concurrent records without losing writes and exports only the r
   assert.equal(exported.records.length, 12);
   assert.equal(exported.records.some(item => item.subjectId === other.subjectId), false);
 });
+
+test("encrypted scoped backup restores history idempotently and rejects cross-scope import", async t => {
+  const source = await fixture(); t.after(() => rm(source.dir, { recursive: true, force: true }));
+  const target = await fixture(); t.after(() => rm(target.dir, { recursive: true, force: true }));
+  await source.store.record({ ...record, memoryId: "portable-1" });
+  await source.store.record({ ...record, memoryId: "portable-1", content: "Corrected portable fact." });
+  const backup = await source.store.exportEncryptedScope({ scope });
+  assert.equal(typeof backup, "string");
+  assert.equal(backup.includes("Corrected portable fact."), false);
+  const restored = await target.store.importEncryptedScope({ scope, backup });
+  assert.deepEqual(restored, { imported: 2, alreadyPresent: 0, totalInScope: 2 });
+  assert.deepEqual(await target.store.importEncryptedScope({ scope, backup }), {
+    imported: 0, alreadyPresent: 2, totalInScope: 2
+  });
+  assert.equal((await target.store.history({ scope, memoryId: "portable-1" })).length, 2);
+  await assert.rejects(target.store.importEncryptedScope({
+    scope: { ...scope, subjectId: "contact-43" }, backup
+  }), /outside the requested exact scope/u);
+});
+
+test("encrypted backup restore is atomic on capacity or version conflicts", async t => {
+  const source = await fixture(); t.after(() => rm(source.dir, { recursive: true, force: true }));
+  const target = await fixture(1); t.after(() => rm(target.dir, { recursive: true, force: true }));
+  await source.store.record({ ...record, memoryId: "portable-a" });
+  await source.store.record({ ...record, memoryId: "portable-b" });
+  const backup = await source.store.exportEncryptedScope({ scope });
+  await assert.rejects(target.store.importEncryptedScope({ scope, backup }), /capacity exceeded/u);
+  assert.deepEqual(await target.store.getCurrent({ scope }), []);
+  await target.store.record({ ...record, memoryId: "portable-a", content: "Different local version." });
+  await assert.rejects(target.store.importEncryptedScope({ scope, backup }), /conflicts with an existing/u);
+  assert.equal((await target.store.history({ scope, memoryId: "portable-a" })).length, 1);
+});
