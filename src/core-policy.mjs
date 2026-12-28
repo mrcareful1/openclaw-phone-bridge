@@ -10,7 +10,7 @@ const LOW_RISK = new Set(["read", "search", "draft", "summarize"]);
 const APPROVAL_REQUIRED = new Set([
   "send_message", "publish", "spend", "purchase", "delete",
   "production_change", "merge", "expose_public", "change_permissions",
-  "revoke_device", "export_sensitive_data"
+  "revoke_device", "export_sensitive_data", "pair_device", "reject_pairing"
 ]);
 
 const text = (value, max = 256) =>
