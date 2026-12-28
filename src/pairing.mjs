@@ -184,11 +184,14 @@ export function createPairingManager({
       });
       const ready = await pairingStore.transact(state => {
         const current = state.receipts.find(item => item.deviceId === receipt.deviceId);
-        if (!current || current.status !== "registering") return false;
-        current.status = "pending";
-        current.expiresAt = now() + ttlMs;
-        current.recoveryExpiresAt = current.expiresAt;
-        return true;
+        if (!current) return false;
+        if (current.status === "registering") {
+          current.status = "pending";
+          current.expiresAt = now() + ttlMs;
+          current.recoveryExpiresAt = current.expiresAt;
+          return true;
+        }
+        return current.status === "pending" && current.expiresAt > now();
       });
       if (!ready) {
         if (typeof deviceStore.revokeDevice === "function") await deviceStore.revokeDevice(receipt.deviceId);
