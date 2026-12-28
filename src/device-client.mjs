@@ -127,7 +127,11 @@ export function createBridgeDeviceClient({
       let confirmationPending = false;
       try {
         await authenticatedRequest({ method: "POST", path: "/v1/pairing/confirm", body: "{}" });
-      } catch {
+      } catch (error) {
+        if (error?.message === "pairing_claim_expired_or_revoked") {
+          await credentialStore.deleteCredential();
+          throw new Error("Pairing expired before confirmation; start a new pairing request.");
+        }
         confirmationPending = true;
       }
       return { device: result.device, confirmationPending };
