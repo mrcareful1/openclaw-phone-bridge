@@ -5,7 +5,7 @@ import path from "node:path";
 const FORMAT = "openclaw-mr-careful-memory-v1";
 const KEY_BYTES = 32;
 const NONCE_BYTES = 12;
-const STATUSES = new Set(["verified", "owner_confirmed", "source_reported", "inferred", "disputed", "unknown"]);
+const STATUSES = new Set(["verified", "owner_confirmed", "source_reported", "inferred", "disputed", "unknown", "superseded"]);
 const SENSITIVITY = new Set(["public", "internal", "personal", "sensitive"]);
 
 function decodeKey(value) {
