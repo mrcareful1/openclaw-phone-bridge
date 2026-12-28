@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createCipheriv, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -83,6 +83,7 @@ test("retains encrypted append-only grant and revoke audit events", async t => {
 
 test("migrates legacy encrypted grants with model-context access disabled", async t => {
   const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await mkdir(path.dirname(f.filePath), { recursive: true });
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(f.masterKey, "base64url"), nonce);
   const legacyRecords = [{ deviceId: "legacy-device", scope, createdAt: "2026-12-27T00:00:00.000Z" }];
