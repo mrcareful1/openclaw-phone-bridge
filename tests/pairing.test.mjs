@@ -325,3 +325,67 @@ test("recovery receipts retain the five-attempt limit and revoke a locked device
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
 });
+
+
+test("expires and revokes an unconfirmed completed pairing claim", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-expiry-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const masterKey = randomBytes(32).toString("base64url");
+  const filePath = path.join(directory, "pairing.enc");
+  let clock = Date.now();
+  const devices = new Map();
+  const deviceStore = {
+    async addDevice({ id, name, key }) {
+      devices.set(id, { id, name, key, status: "active" });
+      return { id, name, status: "active" };
+    },
+    async revokeDevice(id) {
+      const device = devices.get(id);
+      if (!device || device.status !== "active") return false;
+      device.status = "revoked";
+      return true;
+    }
+  };
+  const manager = createPairingManager({
+    deviceStore, pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true, now: () => clock
+  });
+  const challenge = await manager.requestPairing({ name: "Unconfirmed phone" });
+  await manager.approvePairing({ requestId: challenge.requestId });
+  assert.equal((await manager.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  })).ok, true);
+  clock += PAIRING_DEFAULT_TTL_MS + 1;
+  await manager.listPending();
+  assert.equal(devices.get(challenge.requestId).status, "revoked");
+  assert.deepEqual(await manager.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+});
+
+test("expires an interrupted registration after its bounded recovery grace", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-registration-expiry-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const masterKey = randomBytes(32).toString("base64url");
+  const filePath = path.join(directory, "pairing.enc");
+  let clock = Date.now();
+  const deviceStore = {
+    async addDevice() { throw new Error("simulated crash before device persistence"); },
+    async revokeDevice() { return false; }
+  };
+  const makeManager = () => createPairingManager({
+    deviceStore, pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true, now: () => clock
+  });
+  const first = makeManager();
+  const challenge = await first.requestPairing({ name: "Interrupted phone" });
+  await first.approvePairing({ requestId: challenge.requestId });
+  await assert.rejects(first.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), /simulated crash/u);
+  clock += PAIRING_DEFAULT_TTL_MS * 2 + 1;
+  const restarted = makeManager();
+  assert.deepEqual(await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+});
