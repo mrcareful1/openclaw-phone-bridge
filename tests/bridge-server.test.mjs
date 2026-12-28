@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
 import { createBridgeServer } from "../src/bridge-server.mjs";
+import { createDeviceKey, signRequest } from "../src/request-auth.mjs";
 
 const ownerToken = "owner-token-for-tests-with-more-than-32-chars";
 function setup(maxBodyBytes = 64 * 1024) {
@@ -175,4 +176,46 @@ test("reports Gateway readiness only after a successful /readyz probe", async t 
   const response = await fetch(`http://127.0.0.1:${address.port}/healthz`);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).gateway, "ready");
+});
+
+test("memory reads require a signed paired device and use the trusted memory reader", async t => {
+  const key = createDeviceKey();
+  let readerCalls = 0;
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice(id) { return id === "device-1" ? { id, key } : null; },
+      async listDevices() { return []; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager: {
+      requestPairing() { return {}; },
+      approvePairing() { return { ok: false }; }
+    },
+    ownerToken,
+    memoryReader: {
+      async readForDevice({ device }) {
+        readerCalls++;
+        assert.equal(device.id, "device-1");
+        return [{ memoryId: "fact-1", content: "Scoped owner-approved memory." }];
+      }
+    }
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const timestamp = Date.now();
+  const nonce = "memory-read-nonce-0001";
+  const path = "/v1/memory/current";
+  const signature = signRequest({ key, method: "GET", path, timestamp, nonce, body: "" });
+  const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+    method: "GET",
+    headers: {
+      "x-bridge-device": "device-1",
+      "x-bridge-timestamp": String(timestamp),
+      "x-bridge-nonce": nonce,
+      "x-bridge-signature": signature
+    }
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).records[0].memoryId, "fact-1");
+  assert.equal(readerCalls, 1);
 });
