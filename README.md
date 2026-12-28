@@ -199,6 +199,7 @@ Set these secrets outside the repository before starting it:
 - `BRIDGE_REPLAY_STORE_KEY`: a different independent 32-byte base64url key for the encrypted replay ledger.
 - `BRIDGE_OWNER_TOKEN`: a random owner-only bearer token of at least 32 characters.
 - Optional: `BRIDGE_STATE_DIR` (defaults to `~/.openclaw-phone-bridge`) and `BRIDGE_PORT` (defaults to `18790`).
+- Optional memory integration: set both `BRIDGE_MEMORY_STORE_KEY` and `BRIDGE_MEMORY_GRANTS_KEY` to separate 32-byte base64url keys. This enables the encrypted memory vault and owner-controlled per-device exact-scope grants. The keys are not generated or persisted automatically; keep them outside the repository and back them up separately.
 
 Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
 
