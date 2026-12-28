@@ -19,7 +19,7 @@ test("persists encrypted exact-scope grants and lists no key material", async t 
   assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-1" }), scope);
   const raw = await readFile(f.filePath, "utf8");
   assert.equal(raw.includes("device-1"), false);
-  assert.equal(raw.includes(scope.subjectId), false);
+  assert.equal(raw.includes(scope.namespace), false);
   assert.equal((await stat(f.filePath)).mode & 0o777, 0o600);
   const reopened = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
   assert.deepEqual(await reopened.listGrants(), [{ deviceId: "device-1", scope, createdAt: (await reopened.listGrants())[0].createdAt }]);
