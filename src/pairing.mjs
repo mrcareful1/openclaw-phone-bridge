@@ -40,7 +40,6 @@ export function createPairingManager({
     }
     for (const [id, item] of approved) {
       if (item.expiresAt <= current) {
-        item.credential = "";
         approved.delete(id);
       }
     }
