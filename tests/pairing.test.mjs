@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { createPairingStore } from "../src/pairing-store.mjs";
+import { createDeviceStore } from "../src/device-store.mjs";
 import assert from "node:assert/strict";
 import { createPairingManager, PAIRING_DEFAULT_TTL_MS } from "../src/pairing.mjs";
 
@@ -200,21 +201,22 @@ test("durable pairing retries the same credential after device persistence and p
   t.after(() => rm(directory, { recursive: true, force: true }));
   const masterKey = randomBytes(32).toString("base64url");
   const filePath = path.join(directory, "pairing.enc");
+  const deviceFilePath = path.join(directory, "devices.enc");
   let clock = Date.now();
-  const devices = new Map();
   let simulateLostResponse = true;
+  const storedDevices = createDeviceStore({ filePath: deviceFilePath, masterKey });
   const deviceStore = {
-    async addDevice({ id, name, key }) {
-      const current = devices.get(id);
-      if (current && (current.name !== name || current.key !== key)) throw new Error("conflict");
-      if (!current) devices.set(id, { id, name, key, status: "active" });
+    async addDevice(record) {
+      const device = await storedDevices.addDevice(record);
       if (simulateLostResponse) {
         simulateLostResponse = false;
         throw new Error("simulated process loss after device persistence");
       }
-      return { id, name, status: "active" };
+      return device;
     },
-    async revokeDevice(id) { return devices.delete(id); }
+    async revokeDevice(id) { return storedDevices.revokeDevice(id); },
+    async getDevice(id) { return storedDevices.getDevice(id); },
+    async listDevices() { return storedDevices.listDevices(); }
   };
   const first = createPairingManager({
     deviceStore,
@@ -227,10 +229,10 @@ test("durable pairing retries the same credential after device persistence and p
   await assert.rejects(first.claimCredential({
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), /simulated process loss/u);
-  assert.equal(devices.size, 1);
+  assert.ok(await storedDevices.getDevice(challenge.requestId));
   const encryptedState = await readFile(filePath, "utf8");
   assert.equal(encryptedState.includes(challenge.pairingCode), false);
-  assert.equal(encryptedState.includes(devices.get(challenge.requestId).key), false);
+  assert.equal(encryptedState.includes((await storedDevices.getDevice(challenge.requestId)).key), false);
   assert.equal(encryptedState.includes("Recovery phone"), false);
   clock += PAIRING_DEFAULT_TTL_MS + 60_000;
 
@@ -245,7 +247,7 @@ test("durable pairing retries the same credential after device persistence and p
   });
   assert.equal(recovered.ok, true);
   assert.equal(recovered.device.id, challenge.requestId);
-  assert.equal(devices.size, 1);
+  assert.equal((await storedDevices.listDevices()).length, 1);
 
   const retried = await restarted.claimCredential({
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
