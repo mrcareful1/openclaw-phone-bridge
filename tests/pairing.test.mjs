@@ -418,8 +418,9 @@ test("pairing vault refuses wrong keys and authenticated-data tampering", async 
   });
   await assert.rejects(wrongKeyStore.read(state => state.pending.length), /authentication failed/u);
 
-  const encrypted = await readFile(filePath, "utf8");
-  const tampered = encrypted.replace(/.$/u, encrypted.endsWith("\n") ? " " : "x");
-  await writeFile(filePath, tampered, { mode: 0o600 });
+  const envelope = JSON.parse(await readFile(filePath, "utf8"));
+  const first = envelope.ciphertext[0] === "A" ? "B" : "A";
+  envelope.ciphertext = first + envelope.ciphertext.slice(1);
+  await writeFile(filePath, JSON.stringify(envelope) + "\n", { mode: 0o600 });
   await assert.rejects(store.read(state => state.pending.length), /authentication failed/u);
 });
