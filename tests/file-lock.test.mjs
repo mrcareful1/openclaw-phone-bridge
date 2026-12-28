@@ -33,7 +33,8 @@ function runChildCapture(args) {
     });
   });
 }
-\ntest("independent Node processes do not lose concurrent memory writes", async t => {
+
+test("independent Node processes do not lose concurrent memory writes", async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "oc-file-lock-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const filePath = path.join(dir, "private", "vault.enc");
