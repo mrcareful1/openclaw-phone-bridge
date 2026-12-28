@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { verifyRequestDurable } from "./durable-request-auth.mjs";
+import { evaluateAction } from "./core-policy.mjs";
 import { OWNER_UI_HTML } from "./owner-ui.mjs";
 
 const HOST = "127.0.0.1";
@@ -22,6 +23,25 @@ function tokenMatches(supplied, expected) {
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function ownerPolicyDecision(request, ownerToken, action, target) {
+  if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
+    return { authenticated: false, allowed: false };
+  }
+  const approval = {
+    approvalId: "owner-request:" + action + ":" + target,
+    ownerId: "bridge-owner",
+    action,
+    target,
+    expiresAt: Date.now() + 5_000
+  };
+  const decision = evaluateAction({
+    ownerId: "bridge-owner", actorId: "bridge-owner", actorRole: "owner",
+    action, target, scope: "bridge:owner", authorizedScopes: ["bridge:owner"],
+    approval, verifyApproval: candidate => candidate === approval
+  });
+  return { authenticated: true, allowed: decision.allowed };
 }
 
 async function readBody(request, limit) {
@@ -182,17 +202,17 @@ export function createBridgeServer({
 
 
       if (request.method === "GET" && url.pathname === "/v1/pairing/pending") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        const policy = ownerPolicyDecision(request, ownerToken, "read", "pairing:pending");
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         return json(response, 200, { pending: pairingManager.listPending() });
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/approve") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
         const body = parseJson(rawBody);
+        const policy = ownerPolicyDecision(request, ownerToken, "pair_device", body.requestId);
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         const result = await pairingManager.approvePairing({
           requestId: body.requestId
         });
@@ -200,10 +220,10 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/reject") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
         const body = parseJson(rawBody);
+        const policy = ownerPolicyDecision(request, ownerToken, "reject_pairing", body.requestId);
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         const rejected = pairingManager.rejectPairing({ requestId: body.requestId });
         return json(response, rejected ? 200 : 404, { ok: rejected });
       }
@@ -218,21 +238,21 @@ export function createBridgeServer({
       }
 
       if (request.method === "POST" && url.pathname === "/v1/devices/revoke") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
         if (typeof deviceStore.revokeDevice !== "function") {
           return json(response, 501, { error: "device_revocation_unavailable" });
         }
         const body = parseJson(rawBody);
+        const policy = ownerPolicyDecision(request, ownerToken, "revoke_device", body.deviceId);
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         const revoked = await deviceStore.revokeDevice(body.deviceId);
         return json(response, revoked ? 200 : 404, { ok: revoked });
       }
 
       if (request.method === "GET" && url.pathname === "/v1/devices") {
-        if (!tokenMatches(request.headers.authorization?.replace(/^Bearer /u, ""), ownerToken)) {
-          return json(response, 401, { error: "owner_authentication_required" });
-        }
+        const policy = ownerPolicyDecision(request, ownerToken, "read", "devices:list");
+        if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
+        if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         return json(response, 200, { devices: await deviceStore.listDevices() });
       }
 
