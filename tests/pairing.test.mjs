@@ -1,4 +1,9 @@
 import test from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import { createPairingStore } from "../src/pairing-store.mjs";
 import assert from "node:assert/strict";
 import { createPairingManager, PAIRING_DEFAULT_TTL_MS } from "../src/pairing.mjs";
 
@@ -163,4 +168,85 @@ test("concurrent valid claims register a device only once", async () => {
   ]);
   assert.equal(results.filter(result => result.ok).length, 1);
   assert.equal(f.added.length, 1);
+});
+
+
+test("durable pairing retries the same credential after device persistence and process restart", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-recovery-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const masterKey = randomBytes(32).toString("base64url");
+  const filePath = path.join(directory, "pairing.enc");
+  const devices = new Map();
+  let simulateLostResponse = true;
+  const deviceStore = {
+    async addDevice({ id, name, key }) {
+      const current = devices.get(id);
+      if (current && (current.name !== name || current.key !== key)) throw new Error("conflict");
+      if (!current) devices.set(id, { id, name, key, status: "active" });
+      if (simulateLostResponse) {
+        simulateLostResponse = false;
+        throw new Error("simulated process loss after device persistence");
+      }
+      return { id, name, status: "active" };
+    },
+    async revokeDevice(id) { return devices.delete(id); }
+  };
+  const first = createPairingManager({
+    deviceStore,
+    pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true
+  });
+  const challenge = await first.requestPairing({ name: "Recovery phone" });
+  assert.equal((await first.approvePairing({ requestId: challenge.requestId })).ok, true);
+  await assert.rejects(first.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), /simulated process loss/u);
+  assert.equal(devices.size, 1);
+
+  const restarted = createPairingManager({
+    deviceStore,
+    pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true
+  });
+  const recovered = await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.device.id, challenge.requestId);
+  assert.equal(devices.size, 1);
+
+  const retried = await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  });
+  assert.equal(retried.credential, recovered.credential);
+  assert.equal(retried.device.id, recovered.device.id);
+  assert.equal((await restarted.confirmClaim({ deviceId: recovered.device.id })).confirmed, true);
+  assert.deepEqual(await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+});
+
+test("failed pairing-code attempts survive manager restart", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-attempts-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const masterKey = randomBytes(32).toString("base64url");
+  const filePath = path.join(directory, "pairing.enc");
+  const deviceStore = { async addDevice() { throw new Error("must not register"); }, async revokeDevice() { return true; } };
+  const first = createPairingManager({
+    deviceStore, pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true
+  });
+  const challenge = await first.requestPairing({ name: "Attempt test" });
+  await first.approvePairing({ requestId: challenge.requestId });
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await first.claimCredential({ requestId: challenge.requestId, pairingCode: "00000000" })).ok, false);
+  }
+  const restarted = createPairingManager({
+    deviceStore, pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true
+  });
+  assert.equal((await restarted.claimCredential({ requestId: challenge.requestId, pairingCode: "00000000" })).ok, false);
+  assert.deepEqual(await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
 });
