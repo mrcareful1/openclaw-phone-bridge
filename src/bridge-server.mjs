@@ -272,7 +272,7 @@ export function createBridgeServer({
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/claim") {
         const body = parseJson(rawBody);
-        const result = pairingManager.claimCredential({
+        const result = await pairingManager.claimCredential({
           requestId: body.requestId,
           pairingCode: body.pairingCode
         });
