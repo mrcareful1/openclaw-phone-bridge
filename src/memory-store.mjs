@@ -202,6 +202,9 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
           if (records.some(r => r.memoryId === item.memoryId && !scopeMatches(r, scope))) {
             throw new Error("Memory ID cannot cross owner, subject, or namespace scopes.");
           }
+          if (records.some(r => r.memoryId === item.memoryId && scopeMatches(r, scope))) {
+            throw new Error("Import conflicts with an existing memory history; restore into an empty memory ID or use a matching backup.");
+          }
           additions.push(item);
         }
         if (records.length + additions.length > maxRecords) throw new Error("Memory vault capacity exceeded; refusing partial import.");
