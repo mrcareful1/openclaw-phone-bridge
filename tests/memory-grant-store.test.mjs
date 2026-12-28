@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createCipheriv, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { createMemoryGrantStore, createMemoryGrantStoreMasterKey } from "../src/memory-grant-store.mjs";
@@ -78,4 +79,24 @@ test("retains encrypted append-only grant and revoke audit events", async t => {
   const reopened = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
   assert.deepEqual(await reopened.listAudit(), events);
   assert.deepEqual(await reopened.listGrants(), []);
+});
+
+test("migrates legacy encrypted grants with model-context access disabled", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(f.masterKey, "base64url"), nonce);
+  const legacyRecords = [{ deviceId: "legacy-device", scope, createdAt: "2026-12-27T00:00:00.000Z" }];
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(legacyRecords), "utf8"), cipher.final()]);
+  await writeFile(f.filePath, JSON.stringify({
+    format: "openclaw-phone-bridge-memory-grants-v1",
+    nonce: nonce.toString("base64url"),
+    tag: cipher.getAuthTag().toString("base64url"),
+    ciphertext: ciphertext.toString("base64url")
+  }), { mode: 0o600 });
+  const migrated = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
+  assert.equal((await migrated.listGrants())[0].allowModelContext, false);
+  assert.deepEqual(await migrated.listAudit(), []);
+  await migrated.grantScope({ deviceId: "legacy-device", scope, allowModelContext: true });
+  assert.equal((await migrated.listGrants())[0].allowModelContext, true);
+  assert.equal((await migrated.listAudit()).length, 1);
 });
