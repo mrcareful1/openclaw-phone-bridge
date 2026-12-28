@@ -98,7 +98,7 @@ export function createDeviceStore({ filePath, masterKey }) {
   let queue = Promise.resolve();
 
   async function withLock(operation) {
-    const result = queue.then(operation);
+    const result = queue.then(() => withFileLock(filePath, operation));
     queue = result.catch(() => {});
     return result;
   }
