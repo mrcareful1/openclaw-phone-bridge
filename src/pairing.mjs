@@ -198,10 +198,15 @@ export function createPairingManager({
       await cleanupExpired();
       const confirmed = await pairingStore.transact(state => {
         const item = state.receipts.find(entry => entry.deviceId === deviceId);
-        if (!item || item.status === "revoking") return false;
+        if (!item || item.status !== "pending") return false;
+        if (item.expiresAt <= now()) {
+          item.status = "revoking";
+          return false;
+        }
         state.receipts = state.receipts.filter(entry => entry.deviceId !== deviceId);
         return true;
       });
+      if (!confirmed) await cleanupExpired();
       return { ok: true, confirmed };
     },
 
