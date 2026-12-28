@@ -16,10 +16,12 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
     filePath: path.join(dir, "grants.enc"),
     masterKey: createMemoryGrantStoreMasterKey()
   });
+  let deviceActive = true;
   const bridge = createBridgeServer({
     deviceStore: {
-      async getDevice(id) { return id === "device-1" ? { id, key: "device-key-placeholder" } : null; },
-      async listDevices() { return [{ id: "device-1", status: "active" }]; }
+      async getDevice(id) { return id === "device-1" && deviceActive ? { id, key: "device-key-placeholder" } : null; },
+      async listDevices() { return [{ id: "device-1", status: deviceActive ? "active" : "revoked" }]; },
+      async revokeDevice(id) { if (id !== "device-1" || !deviceActive) return false; deviceActive = false; return true; }
     },
     replayStore: { async claimNonce() { return { ok: true }; } },
     pairingManager: { requestPairing() { return {}; }, approvePairing() { return { ok: false }; } },
@@ -72,5 +74,14 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
     body: JSON.stringify({ deviceId: "device-1" })
   });
   assert.equal(revoked.status, 200);
+  assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), null);
+
+  await grants.grantScope({ deviceId: "device-1", scope });
+  const deviceRevoked = await fetch(base + "/v1/devices/revoke", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1" })
+  });
+  assert.equal(deviceRevoked.status, 200);
   assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), null);
 });
