@@ -77,6 +77,7 @@ export function createBridgeServer({
   ownerToken,
   gatewayUrl,
   gatewayToken,
+  memoryReader,
   maxBodyBytes = MAX_BODY_BYTES
 }) {
   if (!deviceStore || typeof deviceStore.getDevice !== "function" ||
@@ -89,6 +90,9 @@ export function createBridgeServer({
   if (!pairingManager || typeof pairingManager.requestPairing !== "function" ||
       typeof pairingManager.approvePairing !== "function") {
     throw new TypeError("A pairing manager is required.");
+  }
+  if (memoryReader !== undefined && typeof memoryReader.readForDevice !== "function") {
+    throw new TypeError("Memory reader must provide readForDevice.");
   }
   if (typeof ownerToken !== "string" || ownerToken.length < 32) {
     throw new TypeError("Owner token must contain at least 32 characters.");
@@ -277,6 +281,11 @@ export function createBridgeServer({
           body: rawBody
         }, { replayStore, deviceId: device.id });
         if (!verified.ok) return json(response, 401, { error: verified.reason });
+        if (request.method === "GET" && url.pathname === "/v1/memory/current") {
+          if (!memoryReader) return json(response, 503, { error: "memory_read_not_configured" });
+          const records = await memoryReader.readForDevice({ device });
+          return json(response, 200, { records });
+        }
         if (request.method === "GET" && url.pathname === "/v1/status") {
           return json(response, 200, { ok: true, gateway: await gatewayReadiness() });
         }
