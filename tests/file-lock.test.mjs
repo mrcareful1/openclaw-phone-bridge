@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { createMemoryStore, createMemoryStoreMasterKey } from "../src/memory-store.mjs";
 import { createDeviceStore, createDeviceStoreMasterKey } from "../src/device-store.mjs";
 import { createReplayStore, createReplayStoreMasterKey } from "../src/replay-store.mjs";
+import { createMemoryGrantStore, createMemoryGrantStoreMasterKey } from "../src/memory-grant-store.mjs";
 import { randomBytes } from "node:crypto";
 
 function runChild(args) {
@@ -114,4 +115,27 @@ test("independent Node processes cannot both claim the same replay nonce", async
   })));
   assert.equal(results.filter(item => item.ok).length, 1);
   assert.equal(results.filter(item => item.reason === "replayed_nonce").length, 1);
+});
+
+test("independent Node processes preserve concurrent memory grants and audit events", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oc-grant-lock-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "private", "grants.enc");
+  const masterKey = createMemoryGrantStoreMasterKey();
+  const scope = { ownerId: "owner-1", subjectType: "project", subjectId: "openclaw", namespace: "test" };
+  const moduleUrl = pathToFileURL(path.resolve("src/memory-grant-store.mjs")).href;
+  const script = `
+    const [{ createMemoryGrantStore }, filePath, masterKey, scopeJson, deviceId] = await Promise.all([
+      import(process.argv[1]), Promise.resolve(process.argv[2]), Promise.resolve(process.argv[3]),
+      Promise.resolve(process.argv[4]), Promise.resolve(process.argv[5])
+    ]);
+    const store = createMemoryGrantStore({ filePath, masterKey });
+    await store.grantScope({ deviceId, scope: JSON.parse(scopeJson), allowModelContext: true });
+  `;
+  await Promise.all(["device-a", "device-b"].map(deviceId => runChild({
+    script, values: [moduleUrl, filePath, masterKey, JSON.stringify(scope), deviceId]
+  })));
+  const store = createMemoryGrantStore({ filePath, masterKey });
+  assert.deepEqual((await store.listGrants()).map(item => item.deviceId).sort(), ["device-a", "device-b"]);
+  assert.equal((await store.listAudit()).length, 2);
 });
