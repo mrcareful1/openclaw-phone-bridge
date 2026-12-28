@@ -4,6 +4,13 @@ import path from "node:path";
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Flush directory metadata after lock creation/removal or atomic vault replacement. */
+export async function syncDirectory(directory) {
+  const handle = await open(directory, "r");
+  try { await handle.sync(); }
+  finally { await handle.close(); }
+}
+
 /**
  * Cross-process exclusive lock for a private local vault directory.
  * A lock left by a crashed process is deliberately not auto-reclaimed: PID
@@ -27,6 +34,7 @@ export async function withFileLock(filePath, operation, { timeoutMs = 15_000 } =
       handle = await open(lockPath, "wx", 0o600);
       await handle.writeFile(JSON.stringify({ pid: process.pid, token, createdAt: new Date().toISOString() }), "utf8");
       await handle.sync();
+      await syncDirectory(directory);
     } catch (error) {
       if (handle) {
         await handle.close().catch(() => {});
@@ -44,7 +52,10 @@ export async function withFileLock(filePath, operation, { timeoutMs = 15_000 } =
     await handle.close();
     try {
       const current = await readFile(lockPath, "utf8");
-      if (JSON.parse(current).token === token) await unlink(lockPath);
+      if (JSON.parse(current).token === token) {
+        await unlink(lockPath);
+        await syncDirectory(directory);
+      }
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
