@@ -60,6 +60,12 @@ This document establishes a shared behavioural and security foundation. It is an
 - Provide a safe offline/read-only mode when remote services are unavailable.
 - Detect stale credentials, revoked devices, failed integrations, and uncertain execution states.
 
+### Implemented policy decision primitive
+
+`src/core-policy.mjs` is a fail-closed decision primitive, not an authentication or approval service. It checks action allowlists, scope membership, exact approval target, and expiry. Non-owner agents are denied unless a trusted host callback verifies their identity. Approval-required actions are denied unless a separate trusted host callback verifies the approval against an owner-only store. Both callbacks must be injected by the trusted host; never construct them from request fields or expose them to untrusted callers. Callback errors deny the action. The host remains responsible for authenticated owner identity, scope resolution, secure approval storage, and enforcing the decision at every protected route.
+
+Automated tests cover the primitive's positive and negative paths. This does not yet establish that the running bridge invokes the gate or that its host callbacks are securely wired.
+
 ## Stemcell Wellness business knowledge boundary
 
 Stemcell Wellness knowledge must be kept in a dedicated business namespace, separate from personal contacts and unrelated projects. Apply the business's approved source hierarchy and zero-guessing rule. Do not invent product ingredients, benefits, dosage, prices, availability, medical claims, or partnership figures. A missing or conflicting fact must be marked unknown and withheld from customer-facing communication until verified. Contact relationship stages and prospect classifications must remain attached to the correct individual.
