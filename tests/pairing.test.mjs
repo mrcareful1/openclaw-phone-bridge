@@ -31,7 +31,7 @@ test("requires an explicit trusted owner approval before device registration", a
   const f = fixture();
   const request = await f.manager.requestPairing({ name: "Owner phone" });
   assert.equal(f.added.length, 0);
-  assert.equal(f.manager.listPending().length, 1);
+  assert.equal((await f.manager.listPending()).length, 1);
   const result = await f.manager.approvePairing({
     requestId: request.requestId
   });
