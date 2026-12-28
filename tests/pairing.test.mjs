@@ -31,18 +31,20 @@ test("requires an explicit trusted owner approval before device registration", a
     requestId: request.requestId
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.device, { id: "device-1", name: "Owner phone", status: "active" });
+  assert.deepEqual(result.device, { name: "Owner phone", status: "approved_pending_claim" });
+  assert.equal(f.added.length, 0);
   assert.equal("credential" in result, false);
-  const claimed = f.manager.claimCredential({
+  const claimed = await f.manager.claimCredential({
     requestId: request.requestId, pairingCode: request.pairingCode
   });
   assert.equal(claimed.ok, true);
   assert.match(claimed.credential, /^[A-Za-z0-9_-]{43}$/u);
-  assert.deepEqual(f.manager.claimCredential({
+  assert.deepEqual(await f.manager.claimCredential({
     requestId: request.requestId, pairingCode: request.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
   assert.equal(f.approvals.length, 1);
   assert.equal(f.added.length, 1);
+  assert.deepEqual(claimed.device, { id: "device-1", name: "Owner phone", status: "active" });
   assert.equal(f.added[0].name, "Owner phone");
   assert.match(f.added[0].key, /^[A-Za-z0-9_-]{43}$/u);
 });
@@ -62,11 +64,11 @@ test("rejects incorrect device claims and consumes approved credential after fiv
   const request = f.manager.requestPairing({ name: "Phone" });
   await f.manager.approvePairing({ requestId: request.requestId });
   for (let i = 0; i < 5; i++) {
-    assert.deepEqual(f.manager.claimCredential({
+    assert.deepEqual(await f.manager.claimCredential({
       requestId: request.requestId, pairingCode: "00000000"
     }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
   }
-  assert.deepEqual(f.manager.claimCredential({
+  assert.deepEqual(await f.manager.claimCredential({
     requestId: request.requestId, pairingCode: request.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
 });
@@ -102,7 +104,7 @@ test("a pairing request is one-use even when owner approval is attempted twice",
   const second = await f.manager.approvePairing(args);
   assert.equal(first.ok, true);
   assert.deepEqual(second, { ok: false, reason: "request_missing_or_expired" });
-  assert.equal(f.added.length, 1);
+  assert.equal(f.added.length, 0);
 });
 
 test("concurrent approval attempts can register a pairing request only once", async () => {
@@ -134,4 +136,31 @@ test("concurrent approval attempts can register a pairing request only once", as
   releaseApproval();
   assert.equal((await first).ok, true);
   assert.equal(added.length, 1);
+});
+
+test("does not create an orphan device if the bridge restarts before code claim", async () => {
+  const f = fixture();
+  const request = f.manager.requestPairing({ name: "Phone" });
+  await f.manager.approvePairing({ requestId: request.requestId });
+  assert.equal(f.added.length, 0);
+  const restarted = createPairingManager({
+    deviceStore: { async addDevice(record) { f.added.push(record); return { id: "late-device", name: record.name, status: "active" }; } },
+    approveOwner: async () => true
+  });
+  assert.deepEqual(await restarted.claimCredential({
+    requestId: request.requestId, pairingCode: request.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+  assert.equal(f.added.length, 0);
+});
+
+test("concurrent valid claims register a device only once", async () => {
+  const f = fixture();
+  const request = f.manager.requestPairing({ name: "Phone" });
+  await f.manager.approvePairing({ requestId: request.requestId });
+  const results = await Promise.all([
+    f.manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode }),
+    f.manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode })
+  ]);
+  assert.equal(results.filter(result => result.ok).length, 1);
+  assert.equal(f.added.length, 1);
 });
