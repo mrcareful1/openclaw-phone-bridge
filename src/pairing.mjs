@@ -52,9 +52,16 @@ export function createPairingManager({
 
   async function cleanupExpired() {
     const current = now();
-    const expiredReceipts = await pairingStore.read(state =>
-      state.receipts.filter(item => item.expiresAt <= current).map(item => item.deviceId)
-    );
+    const expiredReceipts = await pairingStore.transact(state => {
+      const ids = [];
+      for (const item of state.receipts) {
+        if (item.expiresAt <= current) {
+          item.status = "revoking";
+          ids.push(item.deviceId);
+        }
+      }
+      return ids;
+    });
     if (expiredReceipts.length && typeof deviceStore.revokeDevice !== "function") {
       throw new Error("Expired unconfirmed pairing claims require device revocation support.");
     }
@@ -62,7 +69,7 @@ export function createPairingManager({
     await pairingStore.transact(state => {
       state.pending = state.pending.filter(item => item.expiresAt > current);
       state.approved = state.approved.filter(item => item.expiresAt > current);
-      state.receipts = state.receipts.filter(item => item.expiresAt > current);
+      state.receipts = state.receipts.filter(item => !(item.expiresAt <= current && item.status === "revoking"));
     });
   }
 
@@ -125,10 +132,11 @@ export function createPairingManager({
       const outcome = await pairingStore.transact(state => {
         const existing = state.receipts.find(item => item.requestId === requestId);
         if (existing) {
+          if (existing.status === "revoking") return {};
           if (codeMatches(pairingCode, existing.codeHash)) return { receipt: existing };
           existing.attempts += 1;
           if (existing.attempts >= MAX_ATTEMPTS) {
-            state.receipts = state.receipts.filter(item => item.requestId !== requestId);
+            existing.status = "revoking";
             return { revokeDeviceId: existing.deviceId };
           }
           return {};
@@ -147,7 +155,7 @@ export function createPairingManager({
         const claim = {
           requestId, deviceId: requestId, name: item.name,
           credential: createDeviceKey(), codeHash: item.codeHash,
-          expiresAt: item.expiresAt, attempts: 0
+          expiresAt: item.expiresAt, attempts: 0, status: "pending"
         };
         state.receipts.push(claim);
         return { receipt: claim };
@@ -157,6 +165,9 @@ export function createPairingManager({
           throw new Error("Pairing lockout requires device revocation support.");
         }
         await deviceStore.revokeDevice(outcome.revokeDeviceId);
+        await pairingStore.transact(state => {
+          state.receipts = state.receipts.filter(item => item.deviceId !== outcome.revokeDeviceId);
+        });
       }
       const receipt = outcome.receipt;
       if (!receipt) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
@@ -172,9 +183,10 @@ export function createPairingManager({
     async confirmClaim({ deviceId }) {
       if (typeof deviceId !== "string" || !deviceId) return { ok: false };
       const confirmed = await pairingStore.transact(state => {
-        const before = state.receipts.length;
-        state.receipts = state.receipts.filter(item => item.deviceId !== deviceId);
-        return state.receipts.length !== before;
+        const item = state.receipts.find(entry => entry.deviceId === deviceId);
+        if (!item || item.status === "revoking") return false;
+        state.receipts = state.receipts.filter(entry => entry.deviceId !== deviceId);
+        return true;
       });
       return { ok: true, confirmed };
     },
