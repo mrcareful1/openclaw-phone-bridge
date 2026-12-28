@@ -22,7 +22,10 @@ test("persists encrypted exact-scope grants and lists no key material", async t 
   assert.equal(raw.includes(scope.namespace), false);
   assert.equal((await stat(f.filePath)).mode & 0o777, 0o600);
   const reopened = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
-  assert.deepEqual(await reopened.listGrants(), [{ deviceId: "device-1", scope, createdAt: (await reopened.listGrants())[0].createdAt }]);
+  assert.deepEqual(await reopened.listGrants(), [{
+    deviceId: "device-1", scope, allowModelContext: false, createdAt: (await reopened.listGrants())[0].createdAt
+  }]);
+  assert.equal(await reopened.getModelContextScopeForDevice({ deviceId: "device-1" }), null);
 });
 
 test("keeps grants isolated by device and replaces a grant only for its target device", async t => {
@@ -31,9 +34,11 @@ test("keeps grants isolated by device and replaces a grant only for its target d
   const other = { ...scope, subjectId: "stemcell-wellness", subjectType: "business" };
   await f.store.grantScope({ deviceId: "device-2", scope: other });
   const updated = { ...scope, namespace: "owner-memory" };
-  await f.store.grantScope({ deviceId: "device-1", scope: updated });
+  await f.store.grantScope({ deviceId: "device-1", scope: updated, allowModelContext: true });
   assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-1" }), updated);
+  assert.deepEqual(await f.store.getModelContextScopeForDevice({ deviceId: "device-1" }), updated);
   assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-2" }), other);
+  assert.equal(await f.store.getModelContextScopeForDevice({ deviceId: "device-2" }), null);
 });
 
 test("revokes only the selected device grant", async t => {
