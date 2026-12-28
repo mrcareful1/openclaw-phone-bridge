@@ -63,7 +63,7 @@ export function createBridgeDeviceClient({
   async function authenticatedRequest({ method, path, body = "" }) {
     if (typeof method !== "string" || !/^[A-Z]{3,10}$/u.test(method) ||
         typeof path !== "string" || !path.startsWith("/v1/") ||
-        /[\\r\\n?#]/u.test(path) || typeof body !== "string") {
+        /[\r\n?#]/u.test(path) || typeof body !== "string") {
       throw new TypeError("Invalid authenticated bridge request.");
     }
     const stored = await credentialStore.getCredential();
@@ -75,7 +75,7 @@ export function createBridgeDeviceClient({
     const nonce = bytesToBase64Url(nonceBytes);
     if (!NONCE_PATTERN.test(nonce)) throw new Error("Could not generate a valid request nonce.");
     const digest = new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-    const canonical = [method, path, String(timestamp), nonce, hex(digest)].join("\\n");
+    const canonical = [method, path, String(timestamp), nonce, hex(digest)].join("\n");
     const key = await cryptoImpl.subtle.importKey(
       "raw", base64UrlToBytes(stored.credential),
       { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
