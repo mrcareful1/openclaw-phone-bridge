@@ -32,7 +32,7 @@ function unseal(raw, key) {
     const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.nonce, "base64url"));
     decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));
     const records = JSON.parse(Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, "base64url")), decipher.final()]).toString("utf8"));
-    if (!Array.isArray(records) || records.some(r => !r || !validText(r.deviceId) || !validScope(r.scope) || !validText(r.createdAt, 64))) {
+    if (!Array.isArray(records) || records.some(r => !r || !validText(r.deviceId) || !validScope(r.scope) || typeof r.allowModelContext !== "boolean" || !validText(r.createdAt, 64))) {
       throw new Error("Memory-grant records are invalid.");
     }
     return records;
@@ -69,15 +69,15 @@ export function createMemoryGrantStore({ filePath, masterKey } = {}) {
     catch (error) { await unlink(temp).catch(() => {}); throw error; }
   }
   return Object.freeze({
-    grantScope({ deviceId, scope } = {}) {
+    grantScope({ deviceId, scope, allowModelContext = false } = {}) {
       return withFileLock(filePath, async () => {
-        if (!validText(deviceId) || !validScope(scope)) throw new TypeError("An exact device ID and memory scope are required.");
+        if (!validText(deviceId) || !validScope(scope) || typeof allowModelContext !== "boolean") throw new TypeError("An exact device ID, memory scope, and boolean context permission are required.");
         const records = await load();
-        const grant = { deviceId, scope: { ...scope }, createdAt: new Date().toISOString() };
+        const grant = { deviceId, scope: { ...scope }, allowModelContext, createdAt: new Date().toISOString() };
         const index = records.findIndex(r => r.deviceId === deviceId);
         if (index < 0) records.push(grant); else records[index] = grant;
         await save(records);
-        return { deviceId, scope: { ...scope }, createdAt: grant.createdAt };
+        return { deviceId, scope: { ...scope }, allowModelContext, createdAt: grant.createdAt };
       });
     },
     revokeScope({ deviceId } = {}) {
@@ -96,9 +96,16 @@ export function createMemoryGrantStore({ filePath, masterKey } = {}) {
         return grant ? { ...grant.scope } : null;
       });
     },
+    getModelContextScopeForDevice({ deviceId } = {}) {
+      return withFileLock(filePath, async () => {
+        if (!validText(deviceId)) return null;
+        const grant = (await load()).find(r => r.deviceId === deviceId && r.allowModelContext === true);
+        return grant ? { ...grant.scope } : null;
+      });
+    },
     listGrants() {
       return withFileLock(filePath, async () => (await load()).map(r => ({
-        deviceId: r.deviceId, scope: { ...r.scope }, createdAt: r.createdAt
+        deviceId: r.deviceId, scope: { ...r.scope }, allowModelContext: r.allowModelContext, createdAt: r.createdAt
       })));
     }
   });
