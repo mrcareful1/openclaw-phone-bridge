@@ -6,14 +6,25 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /** Loopback-only native API client. No remote host or redirect is accepted. */
-class BridgeApiClient(private val store: BridgeCredentialStore) {
-    private val baseUrl = URL("http://127.0.0.1:18790/")
+class BridgeApiClient(
+    private val store: BridgeCredentialRepository,
+    private val baseUrl: URL = URL("http://127.0.0.1:18790/")
+) {
+    @Volatile private var confirmationComplete = false
+
+    init {
+        require(baseUrl.protocol == "http" && baseUrl.host == "127.0.0.1" &&
+            baseUrl.userInfo == null && baseUrl.path == "/" &&
+            baseUrl.query == null && baseUrl.ref == null) {
+            "Only the loopback HTTP bridge is allowed"
+        }
+    }
 
     data class PairingChallenge(val requestId: String, val pairingCode: String)
 
     fun requestPairing(name: String): PairingChallenge {
         require(name.isNotBlank() && name.length <= 80)
-        val result = postPublic("v1/pairing/request", JSONObject().put("name", name))
+        val result = postPublic("/v1/pairing/request", JSONObject().put("name", name))
         val id = result.optString("requestId")
         val code = result.optString("pairingCode")
         require(id.isNotBlank() && code.matches(Regex("^\\d{8}$"))) {
@@ -22,9 +33,9 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
         return PairingChallenge(id, code)
     }
 
-    fun claimPairing(requestId: String, pairingCode: String) {
+    fun claimPairing(requestId: String, pairingCode: String): Boolean {
         require(requestId.isNotBlank() && pairingCode.matches(Regex("^\\d{8}$")))
-        val result = postPublic("v1/pairing/claim",
+        val result = postPublic("/v1/pairing/claim",
             JSONObject().put("requestId", requestId).put("pairingCode", pairingCode))
         val device = result.optJSONObject("device") ?: error("Invalid pairing response")
         val deviceId = device.optString("id")
@@ -34,6 +45,17 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
             "Pairing was not approved or the response was invalid"
         }
         store.save(deviceId, credential)
+        confirmationComplete = false
+        return try {
+            ensureClaimConfirmed(StoredBridgeCredential(deviceId, credential))
+            false
+        } catch (error: Exception) {
+            if (isRevokedPairing(error)) {
+                store.clear()
+                throw IllegalStateException("Pairing expired before confirmation. Request a new pairing code.", error)
+            }
+            true
+        }
     }
 
     fun listPending(ownerToken: String): String {
@@ -63,6 +85,7 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
 
     fun status(): String {
         val saved = store.load() ?: error("This phone is not paired")
+        ensureClaimConfirmed(saved)
         val result = signedRequest("GET", "/v1/status", ByteArray(0), saved)
         return result.optString("gateway", "unknown")
     }
@@ -70,6 +93,7 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
     fun chat(message: String): String {
         require(message.isNotBlank() && message.length <= 8000)
         val saved = store.load() ?: error("This phone is not paired")
+        ensureClaimConfirmed(saved)
         val body = JSONObject()
             .put("model", "openclaw/default")
             .put("messages", org.json.JSONArray().put(
@@ -83,6 +107,28 @@ class BridgeApiClient(private val store: BridgeCredentialStore) {
 
     private fun postPublic(path: String, payload: JSONObject): JSONObject {
         return exchange("POST", path, payload.toString().toByteArray(Charsets.UTF_8), emptyMap())
+    }
+
+    private fun ensureClaimConfirmed(saved: StoredBridgeCredential) {
+        if (confirmationComplete) return
+        try {
+            signedRequest("POST", "/v1/pairing/confirm", "{}".toByteArray(Charsets.UTF_8), saved)
+            confirmationComplete = true
+        } catch (error: Exception) {
+            if (isRevokedPairing(error)) {
+                store.clear()
+                confirmationComplete = false
+                throw IllegalStateException("Pairing expired or was revoked. Pair this phone again.", error)
+            }
+            throw error
+        }
+    }
+
+    private fun isRevokedPairing(error: Throwable): Boolean {
+        val message = error.message.orEmpty()
+        return message.contains("pairing_claim_expired_or_revoked") ||
+            message.contains("device_authentication_failed") ||
+            message.contains("Pairing expired or was revoked")
     }
 
     private fun signedRequest(

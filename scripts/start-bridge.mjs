@@ -3,7 +3,12 @@ import os from "node:os";
 import { createDeviceStore } from "../src/device-store.mjs";
 import { createReplayStore } from "../src/replay-store.mjs";
 import { createPairingManager } from "../src/pairing.mjs";
+import { createPairingStore } from "../src/pairing-store.mjs";
 import { createBridgeServer } from "../src/bridge-server.mjs";
+import { createMemoryStore } from "../src/memory-store.mjs";
+import { createMemoryGrantStore } from "../src/memory-grant-store.mjs";
+import { createDeviceMemoryReader } from "../src/device-memory-reader.mjs";
+import { createDeviceMemoryContextReader } from "../src/device-memory-context-reader.mjs";
 
 const required = ["BRIDGE_DEVICE_STORE_KEY", "BRIDGE_REPLAY_STORE_KEY", "BRIDGE_OWNER_TOKEN"];
 const missing = required.filter(name => !process.env[name]);
@@ -21,11 +26,43 @@ if (missing.length) {
     filePath: path.join(stateDir, "replays.enc"),
     masterKey: process.env.BRIDGE_REPLAY_STORE_KEY
   });
+  const pairingStore = createPairingStore({
+    filePath: path.join(stateDir, "pairing.enc"),
+    masterKey: process.env.BRIDGE_DEVICE_STORE_KEY
+  });
+
+  const memorySecrets = ["BRIDGE_MEMORY_STORE_KEY", "BRIDGE_MEMORY_GRANTS_KEY"];
+  const configuredMemorySecrets = memorySecrets.filter(name => Boolean(process.env[name]));
+  if (configuredMemorySecrets.length !== 0 && configuredMemorySecrets.length !== memorySecrets.length) {
+    throw new Error("Memory integration requires both BRIDGE_MEMORY_STORE_KEY and BRIDGE_MEMORY_GRANTS_KEY.");
+  }
+  let memoryGrantStore;
+  let memoryReader;
+  let memoryContextReader;
+  if (configuredMemorySecrets.length === memorySecrets.length) {
+    const memoryStore = createMemoryStore({
+      filePath: path.join(stateDir, "memory.enc"),
+      masterKey: process.env.BRIDGE_MEMORY_STORE_KEY
+    });
+    memoryGrantStore = createMemoryGrantStore({
+      filePath: path.join(stateDir, "memory-grants.enc"),
+      masterKey: process.env.BRIDGE_MEMORY_GRANTS_KEY
+    });
+    memoryReader = createDeviceMemoryReader({
+      store: memoryStore,
+      resolveAuthorizedScope: ({ deviceId }) => memoryGrantStore.getScopeForDevice({ deviceId })
+    });
+    memoryContextReader = createDeviceMemoryContextReader({
+      store: memoryStore,
+      resolveAuthorizedContextScope: ({ deviceId }) => memoryGrantStore.getModelContextScopeForDevice({ deviceId })
+    });
+  }
 
   // The only caller of approvePairing is the server's owner-token-protected
   // approval route. The pairing manager itself never trusts the device code.
   const pairingManager = createPairingManager({
     deviceStore,
+    pairingStore,
     approveOwner: async () => true
   });
   const bridge = createBridgeServer({
@@ -36,7 +73,10 @@ if (missing.length) {
     gatewayUrl: process.env.OPENCLAW_GATEWAY_TOKEN
       ? `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
       : undefined,
-    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN
+    gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN,
+    memoryReader,
+    memoryContextReader,
+    memoryGrantStore
   });
 
   try {

@@ -14,6 +14,7 @@ import {
   unlink
 } from "node:fs/promises";
 import path from "node:path";
+import { syncDirectory, withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-device-v1";
 const KEY_BYTES = 32;
@@ -85,8 +86,8 @@ function parseRecords(serialized) {
 }
 
 /**
- * Encrypted, single-process device-key registry.
- * Pairing code must call addDevice only after explicit owner approval.
+ * Encrypted, cross-process device-key registry.
+ * Pairing code must call addDevice only after owner approval and successful one-time code claim.
  * Keep the master key outside this file (e.g. a protected environment secret).
  */
 export function createDeviceStore({ filePath, masterKey }) {
@@ -97,7 +98,7 @@ export function createDeviceStore({ filePath, masterKey }) {
   let queue = Promise.resolve();
 
   async function withLock(operation) {
-    const result = queue.then(operation);
+    const result = queue.then(() => withFileLock(filePath, operation));
     queue = result.catch(() => {});
     return result;
   }
@@ -133,6 +134,7 @@ export function createDeviceStore({ filePath, masterKey }) {
     try {
       await rename(tempPath, filePath);
       await chmod(filePath, 0o600);
+      await syncDirectory(directory);
     } catch (error) {
       await unlink(tempPath).catch(() => {});
       throw error;
@@ -140,8 +142,11 @@ export function createDeviceStore({ filePath, masterKey }) {
   }
 
   return Object.freeze({
-    addDevice({ name, key }) {
+    addDevice({ id = randomUUID(), name, key }) {
       return withLock(async () => {
+        if (typeof id !== "string" || !/^[0-9a-f-]{36}$/iu.test(id)) {
+          throw new TypeError("Device ID must be a UUID.");
+        }
         if (typeof name !== "string" || !name.trim() || name.length > 80) {
           throw new TypeError("Device name must contain 1–80 characters.");
         }
@@ -150,7 +155,13 @@ export function createDeviceStore({ filePath, masterKey }) {
           throw new TypeError("Device key must be a 32-byte base64url value.");
         }
         const records = await load();
-        const id = randomUUID();
+        const existing = records.find(record => record.id === id);
+        if (existing) {
+          if (existing.status === "active" && existing.name === name.trim() && existing.key === key) {
+            return { id, name: existing.name, status: "active" };
+          }
+          throw new Error("Device ID already exists with conflicting or revoked credentials.");
+        }
         records.push({
           id, name: name.trim(), key, status: "active",
           createdAt: new Date().toISOString()

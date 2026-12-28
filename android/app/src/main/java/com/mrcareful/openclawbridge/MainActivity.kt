@@ -94,8 +94,9 @@ class MainActivity : Activity() {
         }) { values ->
             val parts = values.split("|", limit = 2)
             require(parts.size == 2) { "Enter the request ID and pairing code." }
-            api.claimPairing(parts[0], parts[1])
-            "Pairing credential saved in Android Keystore."
+            val confirmationPending = api.claimPairing(parts[0], parts[1])
+            if (confirmationPending) "Credential saved in Android Keystore. Pairing confirmation will retry before the next request."
+            else "Credential saved in Android Keystore and pairing confirmed."
         }
 
         content.addView(heading("3. Owner approval console"))

@@ -153,18 +153,20 @@ Automated CI validates the request-signing primitive on Node 20, 22, and 24. Thi
 
 ## Owner-approved device pairing
 
-`src/pairing.mjs` adds a host-integrated pairing coordinator:
+`src/pairing.mjs` coordinates owner-approved pairing with an encrypted, persistent state vault in `src/pairing-store.mjs`:
 
-- Requests receive an eight-digit, cryptographically random, one-time code.
-- Pairing requests expire within five minutes and the queue is capped.
-- Only a hash of the code is retained in memory; failed attempts are capped at five.
-- A valid code is necessary but never sufficient: registration requires the injected `approveOwner` callback to return `true`.
-- The request is consumed before awaiting owner approval, preventing concurrent duplicate registration.
-- A new random device key is generated only after approval and is passed directly to the encrypted device store.
+- Requests receive an eight-digit, cryptographically random code and expire after five minutes.
+- Pending requests, owner approvals, failed-attempt counters, and temporary recovery receipts survive bridge restarts.
+- Only a SHA-256 hash of the pairing code is retained; comparisons use constant-time equality and failed attempts are capped at five.
+- Owner approval is mandatory and is wired only through the owner-token-protected control route.
+- A successful code claim first persists an encrypted recovery receipt, then registers the device with a deterministic request ID. Device registration is idempotent for the same ID, name, and credential.
+- If the bridge loses the claim response after device persistence, the same request ID and code recover the same credential instead of creating another device.
+- The Android/browser client must save the credential in its platform secure store before sending a signed confirmation. A lost confirmation response is safe to retry.
+- An unconfirmed completed claim expires five minutes after registration and is revoked. An interrupted registration has a separate five-minute recovery grace after the original challenge expiry.
 
-**Integration boundary:** the host must connect `approveOwner` to a trusted, authenticated owner-only control surface. It must never expose that callback as an unauthenticated route or let the requesting device approve itself. Pending requests are intentionally in-memory and disappear on restart; clients must request pairing again. The module is not yet wired to an HTTP server, Android app, or OpenClaw Gateway.
+The pairing vault uses AES-256-GCM and an HKDF-derived key from the protected device-store master key. It uses private file permissions, atomic writes, directory syncing, and the shared cross-process lock protocol. Keep the device-store key protected and backed up separately; losing it makes the pairing and device vaults unreadable.
 
-The device vault and pairing coordinator are currently single-process components. Do not run multiple bridge instances against the same vault until cross-process locking and transactional replay-state storage are implemented.
+**Integration boundary:** the host must keep owner approval behind an authenticated owner-only control surface. The requesting device cannot approve itself. This remains a loopback prototype and has not been validated on a physical Android handset or against a live Gateway.
 
 ## Durable replay protection
 
@@ -173,13 +175,13 @@ The device vault and pairing coordinator are currently single-process components
 - Replay claims survive process/store recreation and are encrypted with AES-256-GCM.
 - Files are restricted to mode 0600; symlinks, broad permissions, malformed data, and authentication failures are rejected.
 - Claims are namespaced by the trusted device ID and retained for the full five-minute acceptance window from verification time.
-- Concurrent claims within one process/store instance serialize; duplicate claims are rejected.
+- Concurrent claims across independent processes serialize through an exclusive file lock; duplicate claims are rejected.
 - The ledger has a configurable cap (maximum 100,000 entries) and fails closed when full. It never evicts unexpired claims to make room.
 - Invalid signatures do not consume replay entries.
 
 The verifier's `deviceId` must come from the trusted device-registry lookup associated with the key that was used to verify the request. Never trust a device ID supplied by the unauthenticated client. The replay-store encryption key must be kept separately from the repository and protected device-store key.
 
-**Operational limit:** this file-backed implementation is single-process only. It is not safe for multiple bridge processes or hosts sharing the same file because it does not provide cross-process transactions/locking. Use exactly one bridge process until a transactional shared database/locking layer is implemented. The durable verifier is a tested library component, not yet connected to a running HTTP bridge or Gateway.
+**Operational limit:** device, replay, pairing, memory, and grant vault operations use a cross-process exclusive file lock and atomic local-file updates. This coordinates independent bridge processes sharing a local filesystem, but is not a distributed lock for network filesystems. Stale locks are not automatically reclaimed; an operator must confirm no writer is active before recovery. The durable verifier is connected to the loopback HTTP bridge, but live phone and Gateway validation remain outstanding.
 
 ## Loopback bridge control server (prototype)
 
@@ -199,39 +201,42 @@ Set these secrets outside the repository before starting it:
 - `BRIDGE_REPLAY_STORE_KEY`: a different independent 32-byte base64url key for the encrypted replay ledger.
 - `BRIDGE_OWNER_TOKEN`: a random owner-only bearer token of at least 32 characters.
 - Optional: `BRIDGE_STATE_DIR` (defaults to `~/.openclaw-phone-bridge`) and `BRIDGE_PORT` (defaults to `18790`).
+- Optional memory integration: set both `BRIDGE_MEMORY_STORE_KEY` and `BRIDGE_MEMORY_GRANTS_KEY` to separate 32-byte base64url keys. This enables the encrypted memory vault and owner-controlled per-device exact-scope grants. Model-context injection is separately disabled by default and requires an owner-authenticated grant with `allowModelContext: true`; sensitive records are excluded from model context. The keys are not generated or persisted automatically; keep them outside the repository and back them up separately.
 
 Then run `npm run start:bridge`. Do not place real secrets in source files, shell history, screenshots, or GitHub. Back up the two encryption keys separately; losing either key makes its encrypted state unreadable.
 
-**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and the one-time credential claim are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The local browser owner console is available at `/owner`. The server can optionally forward non-streaming chat requests to a Gateway on loopback when configured. It does not implement TLS/remote transport or multiple-process coordination. A separate native Android UI now exists, but still requires handset-level validation. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
+**Important limits:** this is a loopback-only prototype, not a production-ready remote bridge. Pairing codes and the temporary credential-recovery handoff are returned over local HTTP; do not expose the listener beyond the device. The owner bearer token is a local control secret and must be protected. The local browser owner console is available at `/owner`. The server can optionally forward non-streaming chat requests to a Gateway on loopback when configured. It does not implement TLS or remote transport. Encrypted vault writes are coordinated across processes on local filesystems, but this does not provide distributed locking or multi-host operation. A separate native Android UI now exists, but still requires handset-level validation. Do not deploy or expose it publicly. The launcher requires the three secrets to be supplied; it does not generate or persist them automatically.
 
 ## Optional OpenClaw chat forwarding
 
 When the Gateway is already running on the same machine, the bridge can forward approved-device chat requests to OpenClaw's OpenAI-compatible Chat Completions endpoint. OpenClaw documents `POST /v1/chat/completions`; that endpoint is disabled by default and must be enabled in Gateway configuration. A Gateway bearer token grants full operator access, so it stays only on the bridge host and is never sent to the phone. See the [official Chat Completions API documentation](https://docs.openclaw.ai/gateway/openai-http-api).
 
-To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The bridge targets only `http://127.0.0.1:<port>`, using `OPENCLAW_GATEWAY_PORT` or port `18789`. Requests must be authenticated with the paired device key, must contain messages, and are restricted to `openclaw/default`; streaming is not yet supported. Gateway connection failures return a bounded error rather than falling back to another host.
+To enable forwarding, supply `OPENCLAW_GATEWAY_TOKEN` to the bridge process. The bridge targets only `http://127.0.0.1:<port>`, using `OPENCLAW_GATEWAY_PORT` or port `18789`. Requests must be authenticated with the paired device key, must contain messages, and are restricted to `openclaw/default`; streaming is not yet supported. Gateway connection failures return a bounded error rather than falling back to another host. When encrypted memory integration is configured, chat context is added only for devices with a separate owner-approved model-context grant. The bridge labels memory as evidence data rather than instructions, preserves provenance/status, excludes sensitive records, and refuses to forward the chat if an authorized context read fails.
 
 The bridge does not enable the Gateway endpoint or change OpenClaw configuration automatically. Confirm the Gateway is configured with token authentication and that the Chat Completions endpoint is enabled before setting the bridge token. Never set a public Gateway URL or expose either service to the internet.
 
 
-## Owner console and one-time device credential handoff
+## Owner console and repeatable device credential handoff
 
 Open `http://127.0.0.1:18790/owner` on the same device as the bridge. Enter the owner bearer token and load pending requests. The console shows device names and expiry, and provides explicit Approve and Reject controls. The token is held only in the page's memory; it is not written to browser storage.
 
-Pairing now uses a two-party handoff:
+Pairing is a two-party handoff:
 
-1. The requesting device calls `POST /v1/pairing/request` with its device name and receives a request ID plus a one-time eight-digit pairing code.
-2. The owner reviews the pending device in the authenticated console and approves or rejects it. Approval requires the owner bearer token; the pairing code alone cannot approve a device.
-3. After approval, the requesting device calls `POST /v1/pairing/claim` with its request ID and pairing code. The bridge returns the device credential once. The credential is not returned to the owner console.
-4. A credential claim is single-use, expires with the original five-minute pairing window, and is removed after five failed code attempts. Pending/approved pairing state is memory-only and is invalidated by a bridge restart.
+1. The requesting device calls `POST /v1/pairing/request` and receives a request ID plus an eight-digit pairing code.
+2. The owner reviews the request in the authenticated console and approves or rejects it. Possession of the code alone cannot approve a device.
+3. After approval, the requesting device calls `POST /v1/pairing/claim`. The bridge persists an encrypted recovery receipt before registering the device.
+4. The device stores the credential in Android Keystore or another platform-protected store, then sends a signed `POST /v1/pairing/confirm`.
+5. If the claim response is lost, the same request ID and code return the same credential until confirmation or expiry. If the confirmation response is lost, the device retries confirmation on its next authenticated operation.
 
-The claim endpoint is intentionally unauthenticated beyond possession of the high-entropy request ID and pairing code; it is loopback-only in this prototype. A future remote pairing transport must use TLS and additional origin/rate-limit controls before exposure. The owner console is a local operational interface, not a remote-access page.
+The claim endpoint relies on possession of the high-entropy request ID and pairing code and remains loopback-only in this prototype. Do not expose it remotely. A future remote pairing transport requires TLS, origin controls, and additional rate limiting.
 
 ## Browser/Android device client
 
 `src/device-client.mjs` implements the device side of pairing and signed API calls using Web Crypto. It can run in a modern browser or Android WebView:
 
 - Starts a pairing request and receives the one-time challenge.
-- Claims the credential after owner approval.
+- Claims the credential after owner approval and saves it before signed confirmation.
+- Retries a lost confirmation before subsequent authenticated requests.
 - Signs requests with HMAC-SHA256 using the same canonical request format as the bridge.
 - Sends the device ID, timestamp, nonce, and signature headers.
 - Clears the stored credential on request.
@@ -247,7 +252,7 @@ The `android/` application now includes a native loopback client:
 - `BridgeCredentialStore.kt` encrypts the device ID and 32-byte credential with AES-256-GCM. The AES key is generated and retained by Android Keystore; only the encrypted record is stored in app-private SharedPreferences.
 - Android backup is disabled so encrypted records are not copied without the device-bound Keystore key.
 - `BridgeRequestSigner.kt` signs requests with the same HMAC-SHA256 canonical format as `src/request-auth.mjs`. A deterministic golden-vector test checks the exact Node-compatible signature.
-- `BridgeApiClient.kt` requests pairing, claims an owner-approved credential, checks bridge status, and sends non-streaming chat requests.
+- `BridgeApiClient.kt` requests pairing, claims an owner-approved credential, stores it before signed confirmation, retries lost confirmations, checks bridge status, and sends non-streaming chat requests.
 - `MainActivity.kt` provides pairing, owner-authenticated pending-request review/approval/rejection, status, chat, and local credential-clear screens. Network operations run off the UI thread; the owner bearer token is masked and held only in screen memory.
 - The app permits cleartext only to the loopback address `127.0.0.1`; other destinations remain cleartext-disabled.
 - `.github/workflows/android-checks.yml` defines a Gradle APK assembly check and publishes the debug APK as a seven-day CI artifact.

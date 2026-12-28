@@ -19,13 +19,19 @@ import javax.crypto.spec.GCMParameterSpec
  * Call it from a native Android layer and expose only the minimum operations
  * required by the device client.
  */
-class BridgeCredentialStore(context: Context) {
+interface BridgeCredentialRepository {
+    fun save(deviceId: String, credential: String)
+    fun load(): StoredBridgeCredential?
+    fun clear()
+}
+
+class BridgeCredentialStore(context: Context) : BridgeCredentialRepository {
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFS_NAME, Context.MODE_PRIVATE
     )
 
     @Synchronized
-    fun save(deviceId: String, credential: String) {
+    override fun save(deviceId: String, credential: String) {
         require(deviceId.isNotBlank() && deviceId.length <= 200) { "Invalid device ID" }
         require(CREDENTIAL_PATTERN.matches(credential)) { "Invalid bridge credential" }
 
@@ -52,7 +58,7 @@ class BridgeCredentialStore(context: Context) {
     }
 
     @Synchronized
-    fun load(): StoredBridgeCredential? {
+    override fun load(): StoredBridgeCredential? {
         val ivText = preferences.getString(KEY_IV, null) ?: return null
         val ciphertextText = preferences.getString(KEY_CIPHERTEXT, null) ?: return null
         val iv = Base64.decode(ivText, Base64.NO_WRAP)
@@ -73,7 +79,7 @@ class BridgeCredentialStore(context: Context) {
     }
 
     @Synchronized
-    fun clear() {
+    override fun clear() {
         check(preferences.edit().remove(KEY_IV).remove(KEY_CIPHERTEXT).commit()) {
             "Could not clear encrypted bridge credential"
         }

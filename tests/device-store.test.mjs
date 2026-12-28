@@ -83,3 +83,19 @@ test("rejects malformed input and missing absolute paths", async () => {
   const store = createDeviceStore({ filePath: f.filePath, masterKey: f.masterKey });
   await assert.rejects(store.addDevice({ name: " ", key: createDeviceKey() }), /Device name/u);
 });
+
+
+test("retries deterministic device registration idempotently and rejects conflicting IDs", async t => {
+  const f = await fixture();
+  t.after(() => rm(f.dir, { recursive: true, force: true }));
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const key = createDeviceKey();
+  const first = await f.store.addDevice({ id, name: "Recovery phone", key });
+  const retry = await f.store.addDevice({ id, name: "Recovery phone", key });
+  assert.deepEqual(retry, first);
+  await assert.rejects(
+    f.store.addDevice({ id, name: "Different phone", key: createDeviceKey() }),
+    /conflicting or revoked/u
+  );
+  assert.equal((await f.store.listDevices()).length, 1);
+});
