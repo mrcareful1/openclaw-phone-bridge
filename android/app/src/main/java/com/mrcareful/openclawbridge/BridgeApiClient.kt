@@ -24,7 +24,7 @@ class BridgeApiClient(
 
     fun requestPairing(name: String): PairingChallenge {
         require(name.isNotBlank() && name.length <= 80)
-        val result = postPublic("v1/pairing/request", JSONObject().put("name", name))
+        val result = postPublic("/v1/pairing/request", JSONObject().put("name", name))
         val id = result.optString("requestId")
         val code = result.optString("pairingCode")
         require(id.isNotBlank() && code.matches(Regex("^\\d{8}$"))) {
@@ -35,7 +35,7 @@ class BridgeApiClient(
 
     fun claimPairing(requestId: String, pairingCode: String): Boolean {
         require(requestId.isNotBlank() && pairingCode.matches(Regex("^\\d{8}$")))
-        val result = postPublic("v1/pairing/claim",
+        val result = postPublic("/v1/pairing/claim",
             JSONObject().put("requestId", requestId).put("pairingCode", pairingCode))
         val device = result.optJSONObject("device") ?: error("Invalid pairing response")
         val deviceId = device.optString("id")
