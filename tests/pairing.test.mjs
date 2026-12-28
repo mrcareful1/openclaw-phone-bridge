@@ -226,7 +226,13 @@ test("durable pairing retries the same credential after device persistence and p
   });
   const challenge = await first.requestPairing({ name: "Recovery phone" });
   assert.equal((await first.approvePairing({ requestId: challenge.requestId })).ok, true);
-  await assert.rejects(first.claimCredential({
+  const restartedBeforeClaim = createPairingManager({
+    deviceStore,
+    pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true,
+    now: () => clock
+  });
+  await assert.rejects(restartedBeforeClaim.claimCredential({
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), /simulated process loss/u);
   assert.ok(await storedDevices.getDevice(challenge.requestId));
