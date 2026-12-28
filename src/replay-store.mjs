@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
-import { withFileLock } from "./file-lock.mjs";
+import { syncDirectory, withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-replay-v1";
 const KEY_BYTES = 32;
@@ -110,6 +110,7 @@ export function createReplayStore({ filePath, masterKey, maxEntries = DEFAULT_MA
     try {
       await rename(temporary, filePath);
       await chmod(filePath, 0o600);
+      await syncDirectory(directory);
     } catch (error) {
       await unlink(temporary).catch(() => {});
       throw error;
