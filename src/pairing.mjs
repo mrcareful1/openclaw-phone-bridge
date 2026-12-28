@@ -55,9 +55,10 @@ export function createPairingManager({
     const expiredReceipts = await pairingStore.read(state =>
       state.receipts.filter(item => item.expiresAt <= current).map(item => item.deviceId)
     );
-    for (const deviceId of expiredReceipts) {
-      if (typeof deviceStore.revokeDevice === "function") await deviceStore.revokeDevice(deviceId);
+    if (expiredReceipts.length && typeof deviceStore.revokeDevice !== "function") {
+      throw new Error("Expired unconfirmed pairing claims require device revocation support.");
     }
+    for (const deviceId of expiredReceipts) await deviceStore.revokeDevice(deviceId);
     await pairingStore.transact(state => {
       state.pending = state.pending.filter(item => item.expiresAt > current);
       state.approved = state.approved.filter(item => item.expiresAt > current);
