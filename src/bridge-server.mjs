@@ -280,6 +280,14 @@ export function createBridgeServer({
       if (request.method === "POST" && url.pathname === "/v1/memory/grant") {
         if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
         const body = parseJson(rawBody);
+        if (typeof body.deviceId !== "string" || !body.deviceId.trim() || !body.scope ||
+            typeof body.scope !== "object" || Array.isArray(body.scope) ||
+            typeof body.scope.ownerId !== "string" || !body.scope.ownerId.trim() ||
+            !["person", "project", "business", "owner"].includes(body.scope.subjectType) ||
+            typeof body.scope.subjectId !== "string" || !body.scope.subjectId.trim() ||
+            typeof body.scope.namespace !== "string" || !body.scope.namespace.trim()) {
+          return json(response, 400, { error: "invalid_memory_grant" });
+        }
         const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
@@ -292,6 +300,9 @@ export function createBridgeServer({
       if (request.method === "POST" && url.pathname === "/v1/memory/revoke") {
         if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
         const body = parseJson(rawBody);
+        if (typeof body.deviceId !== "string" || !body.deviceId.trim()) {
+          return json(response, 400, { error: "invalid_device_id" });
+        }
         const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
