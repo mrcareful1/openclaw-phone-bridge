@@ -55,7 +55,7 @@ export function createPairingManager({
     const expiredReceipts = await pairingStore.transact(state => {
       const ids = [];
       for (const item of state.receipts) {
-        if (item.expiresAt <= current || item.status === "revoking") {
+        if ((item.expiresAt <= current && item.status === "pending") || item.status === "revoking") {
           item.status = "revoking";
           ids.push(item.deviceId);
         }
@@ -69,7 +69,7 @@ export function createPairingManager({
     await pairingStore.transact(state => {
       state.pending = state.pending.filter(item => item.expiresAt > current);
       state.approved = state.approved.filter(item => item.expiresAt > current);
-      state.receipts = state.receipts.filter(item => item.status !== "revoking");
+      state.receipts = state.receipts.filter(item => !(expiredReceipts.includes(item.deviceId) && item.status === "revoking"));
     });
   }
 
@@ -84,7 +84,7 @@ export function createPairingManager({
       const createdAt = now();
       const expiresAt = createdAt + ttlMs;
       await pairingStore.transact(state => {
-        if (state.pending.length >= 20) throw new Error("Pairing queue is full; try again later.");
+        if (state.pending.length + state.approved.length + state.receipts.length >= 20) throw new Error("Pairing queue is full; try again later.");
         state.pending.push({
           requestId, name: name.trim(), codeHash: hashCode(code),
           createdAt, expiresAt, attempts: 0
@@ -155,7 +155,7 @@ export function createPairingManager({
         const claim = {
           requestId, deviceId: requestId, name: item.name,
           credential: createDeviceKey(), codeHash: item.codeHash,
-          expiresAt: item.expiresAt, attempts: 0, status: "pending"
+          expiresAt: item.expiresAt, attempts: 0, status: "registering"
         };
         state.receipts.push(claim);
         return { receipt: claim };
