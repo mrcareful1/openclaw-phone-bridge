@@ -208,7 +208,7 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
         if (additions.length) await save([...records, ...additions]);
         return { imported: additions.length, alreadyPresent: seen.size - additions.length, totalInScope: records.filter(r => scopeMatches(r, scope)).length + additions.length };
       });
-    }
+    },
     deleteMemory({ scope, memoryId, confirm = false, reason } = {}) {
       return serial(async () => {
         validateScope(scope);
