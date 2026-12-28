@@ -194,6 +194,7 @@ test("durable pairing retries the same credential after device persistence and p
   t.after(() => rm(directory, { recursive: true, force: true }));
   const masterKey = randomBytes(32).toString("base64url");
   const filePath = path.join(directory, "pairing.enc");
+  let clock = Date.now();
   const devices = new Map();
   let simulateLostResponse = true;
   const deviceStore = {
@@ -212,7 +213,8 @@ test("durable pairing retries the same credential after device persistence and p
   const first = createPairingManager({
     deviceStore,
     pairingStore: createPairingStore({ filePath, masterKey }),
-    approveOwner: async () => true
+    approveOwner: async () => true,
+    now: () => clock
   });
   const challenge = await first.requestPairing({ name: "Recovery phone" });
   assert.equal((await first.approvePairing({ requestId: challenge.requestId })).ok, true);
@@ -224,11 +226,13 @@ test("durable pairing retries the same credential after device persistence and p
   assert.equal(encryptedState.includes(challenge.pairingCode), false);
   assert.equal(encryptedState.includes(devices.get(challenge.requestId).key), false);
   assert.equal(encryptedState.includes("Recovery phone"), false);
+  clock += PAIRING_DEFAULT_TTL_MS + 60_000;
 
   const restarted = createPairingManager({
     deviceStore,
     pairingStore: createPairingStore({ filePath, masterKey }),
-    approveOwner: async () => true
+    approveOwner: async () => true,
+    now: () => clock
   });
   const recovered = await restarted.claimCredential({
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
