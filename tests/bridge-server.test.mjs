@@ -62,6 +62,7 @@ test("binds only to loopback, reports Gateway state, and serves the owner consol
   assert.match(ownerHtml, /Owner Console/u);
   assert.match(ownerHtml, /Device memory permissions/u);
   assert.match(ownerHtml, /allowModelContext/u);
+  assert.match(ownerHtml, /Permission audit history/u);
 });
 
 test("requires owner authentication to view pending pairings and devices", async t => {
