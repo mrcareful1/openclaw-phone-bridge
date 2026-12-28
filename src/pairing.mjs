@@ -55,7 +55,7 @@ export function createPairingManager({
     const expiredReceipts = await pairingStore.transact(state => {
       const ids = [];
       for (const item of state.receipts) {
-        if (item.expiresAt <= current) {
+        if (item.expiresAt <= current || item.status === "revoking") {
           item.status = "revoking";
           ids.push(item.deviceId);
         }
@@ -69,7 +69,7 @@ export function createPairingManager({
     await pairingStore.transact(state => {
       state.pending = state.pending.filter(item => item.expiresAt > current);
       state.approved = state.approved.filter(item => item.expiresAt > current);
-      state.receipts = state.receipts.filter(item => !(item.expiresAt <= current && item.status === "revoking"));
+      state.receipts = state.receipts.filter(item => item.status !== "revoking");
     });
   }
 
