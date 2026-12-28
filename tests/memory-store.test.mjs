@@ -5,10 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { createMemoryStore, createMemoryStoreMasterKey } from "../src/memory-store.mjs";
 
-async function fixture(maxRecords = 100) {
+async function fixture(maxRecords = 100, masterKey = createMemoryStoreMasterKey()) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "oc-memory-store-"));
   const filePath = path.join(dir, "private", "memory.enc");
-  const masterKey = createMemoryStoreMasterKey();
   return { dir, filePath, masterKey, store: createMemoryStore({ filePath, masterKey, maxRecords }) };
 }
 const scope = { ownerId: "owner-1", subjectType: "person", subjectId: "contact-42", namespace: "relationship" };
@@ -98,7 +97,7 @@ test("serializes concurrent records without losing writes and exports only the r
 
 test("encrypted scoped backup restores history idempotently and rejects cross-scope import", async t => {
   const source = await fixture(); t.after(() => rm(source.dir, { recursive: true, force: true }));
-  const target = await fixture(); t.after(() => rm(target.dir, { recursive: true, force: true }));
+  const target = await fixture(100, source.masterKey); t.after(() => rm(target.dir, { recursive: true, force: true }));
   await source.store.record({ ...record, memoryId: "portable-1" });
   await source.store.record({ ...record, memoryId: "portable-1", content: "Corrected portable fact." });
   const backup = await source.store.exportEncryptedScope({ scope });
@@ -117,7 +116,7 @@ test("encrypted scoped backup restores history idempotently and rejects cross-sc
 
 test("encrypted backup restore is atomic on capacity or version conflicts", async t => {
   const source = await fixture(); t.after(() => rm(source.dir, { recursive: true, force: true }));
-  const target = await fixture(1); t.after(() => rm(target.dir, { recursive: true, force: true }));
+  const target = await fixture(1, source.masterKey); t.after(() => rm(target.dir, { recursive: true, force: true }));
   await source.store.record({ ...record, memoryId: "portable-a" });
   await source.store.record({ ...record, memoryId: "portable-b" });
   const backup = await source.store.exportEncryptedScope({ scope });
@@ -134,7 +133,7 @@ test("deletes one memory and its full version history only after explicit confir
   await f.store.record({ ...record, memoryId: "remove-me" });
   await f.store.record({ ...record, memoryId: "remove-me", content: "Corrected fact." });
   await f.store.record({ ...record, scope: other, memoryId: "keep-other" });
-  await assert.rejects(f.store.deleteMemory({ scope, memoryId: "remove-me", reason: "Owner request" }), /confirmation required/u);
+  await assert.rejects(f.store.deleteMemory({ scope, memoryId: "remove-me", reason: "Owner request" }), /confirmation is required/u);
   const result = await f.store.deleteMemory({ scope, memoryId: "remove-me", confirm: true, reason: "Owner requested erasure" });
   assert.equal(result.deletedVersions, 2);
   assert.deepEqual(await f.store.history({ scope, memoryId: "remove-me" }), []);
