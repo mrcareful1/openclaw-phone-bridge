@@ -66,7 +66,7 @@ export function createMemoryGrantStore({ filePath, masterKey } = {}) {
       if ((info.mode & 0o077) !== 0) throw new Error("Memory-grant vault permissions are too broad; expected mode 0600.");
       return unseal(await readFile(filePath, "utf8"), key);
     } catch (error) {
-      if (error.code === "ENOENT") return [];
+      if (error.code === "ENOENT") return { grants: [], audit: [] };
       throw error;
     }
   }
