@@ -83,3 +83,15 @@ test("fails closed rather than discarding version history at capacity", async t 
   await f.store.record(record);
   await assert.rejects(f.store.record({ ...record, content: "Correction." }), /vault full/u);
 });
+
+test("serializes concurrent records without losing writes and exports only the requested scope", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  const other = { ...scope, subjectId: "contact-99" };
+  await Promise.all(Array.from({ length: 12 }, (_, i) => f.store.record({
+    ...record, memoryId: "parallel-" + i, content: "Fact " + i
+  })));
+  await f.store.record({ ...record, scope: other, memoryId: "other-person", content: "Private other contact fact." });
+  const exported = await f.store.exportScope({ scope });
+  assert.equal(exported.records.length, 12);
+  assert.equal(exported.records.some(item => item.subjectId === other.subjectId), false);
+});
