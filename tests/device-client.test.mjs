@@ -52,9 +52,20 @@ test("device client completes owner-approved pairing and signs requests with Web
     async setCredential(value) { secureRecord = value; },
     async deleteCredential() { secureRecord = null; }
   };
+  let loseConfirmationResponse = true;
+  const clientFetch = async (input, init) => {
+    const response = await fetch(input, init);
+    if (new URL(input).pathname === "/v1/pairing/confirm" && loseConfirmationResponse) {
+      loseConfirmationResponse = false;
+      await response.clone().text();
+      throw new Error("simulated lost confirmation response");
+    }
+    return response;
+  };
   const client = createBridgeDeviceClient({
     baseUrl: `http://127.0.0.1:${address.port}`,
     credentialStore,
+    fetchImpl: clientFetch,
     cryptoImpl: webcrypto
   });
 
@@ -73,12 +84,13 @@ test("device client completes owner-approved pairing and signs requests with Web
 
   const claim = await client.claimPairing(challenge);
   assert.equal(claim.device.id, challenge.requestId);
-  assert.equal(claim.confirmationPending, false);
+  assert.equal(claim.confirmationPending, true);
   assert.equal(secureRecord.deviceId, challenge.requestId);
   assert.equal(typeof secureRecord.credential, "string");
 
   const status = await client.request({ method: "GET", path: "/v1/status" });
   assert.equal(status.ok, true);
+  assert.equal((await client.confirmPairing()).confirmed, false);
   assert.equal(status.gateway, "not_connected");
 
   await client.clearCredential();
