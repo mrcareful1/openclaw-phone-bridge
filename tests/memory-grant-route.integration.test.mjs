@@ -46,6 +46,12 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
     body: JSON.stringify({ deviceId: "device-1", scope: { ...scope, subjectId: "" } })
   });
   assert.equal(malformedGrant.status, 400);
+  const oversizedGrant = await fetch(base + "/v1/memory/grant", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1", scope: { ...scope, namespace: "x".repeat(129) } })
+  });
+  assert.equal(oversizedGrant.status, 400);
 
   const grant = await fetch(base + "/v1/memory/grant", {
     method: "POST",
