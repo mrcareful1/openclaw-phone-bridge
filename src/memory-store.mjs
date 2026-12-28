@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import { withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-mr-careful-memory-v1";
 const KEY_BYTES = 32;
@@ -73,7 +74,7 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
   const key = decodeKey(masterKey);
   let queue = Promise.resolve();
   const serial = operation => {
-    const result = queue.then(operation);
+    const result = queue.then(() => withFileLock(filePath, operation));
     queue = result.catch(() => {});
     return result;
   };
