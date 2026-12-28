@@ -60,6 +60,15 @@ test("only the authenticated owner can grant, inspect, and revoke an active devi
   });
   assert.equal(grant.status, 200);
   assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), scope);
+  assert.equal(await grants.getModelContextScopeForDevice({ deviceId: "device-1" }), null);
+
+  const contextGrant = await fetch(base + "/v1/memory/grant", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1", scope, allowModelContext: true })
+  });
+  assert.equal(contextGrant.status, 200);
+  assert.deepEqual(await grants.getModelContextScopeForDevice({ deviceId: "device-1" }), scope);
 
   const listed = await fetch(base + "/v1/memory/grants", {
     headers: { authorization: `Bearer ${ownerToken}` }
