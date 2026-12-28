@@ -281,12 +281,12 @@ export function createBridgeServer({
       if (request.method === "POST" && url.pathname === "/v1/memory/grant") {
         if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
         const body = parseJson(rawBody);
-        if (typeof body.deviceId !== "string" || !body.deviceId.trim() || !body.scope ||
+        if (typeof body.deviceId !== "string" || !body.deviceId.trim() || body.deviceId.length > 128 || !body.scope ||
             typeof body.scope !== "object" || Array.isArray(body.scope) ||
-            typeof body.scope.ownerId !== "string" || !body.scope.ownerId.trim() ||
+            typeof body.scope.ownerId !== "string" || !body.scope.ownerId.trim() || body.scope.ownerId.length > 128 ||
             !["person", "project", "business", "owner"].includes(body.scope.subjectType) ||
-            typeof body.scope.subjectId !== "string" || !body.scope.subjectId.trim() ||
-            typeof body.scope.namespace !== "string" || !body.scope.namespace.trim()) {
+            typeof body.scope.subjectId !== "string" || !body.scope.subjectId.trim() || body.scope.subjectId.length > 128 ||
+            typeof body.scope.namespace !== "string" || !body.scope.namespace.trim() || body.scope.namespace.length > 128) {
           return json(response, 400, { error: "invalid_memory_grant" });
         }
         const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
@@ -301,7 +301,7 @@ export function createBridgeServer({
       if (request.method === "POST" && url.pathname === "/v1/memory/revoke") {
         if (!memoryGrantStore) return json(response, 503, { error: "memory_grants_not_configured" });
         const body = parseJson(rawBody);
-        if (typeof body.deviceId !== "string" || !body.deviceId.trim()) {
+        if (typeof body.deviceId !== "string" || !body.deviceId.trim() || body.deviceId.length > 128) {
           return json(response, 400, { error: "invalid_device_id" });
         }
         const policy = ownerPolicyDecision(request, ownerToken, "change_permissions", body.deviceId);
