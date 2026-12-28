@@ -10,12 +10,18 @@ import { createPairingManager, PAIRING_DEFAULT_TTL_MS } from "../src/pairing.mjs
 function fixture({ approved = true, start = 1_800_000_000_000 } = {}) {
   let time = start;
   const added = [];
+  const registrations = new Map();
   const approvals = [];
   const manager = createPairingManager({
     deviceStore: {
       async addDevice(record) {
-        added.push(record);
-        return { id: `device-${added.length}`, name: record.name, status: "active" };
+        let id = registrations.get(record.id);
+        if (!id) {
+          id = `device-${added.length + 1}`;
+          registrations.set(record.id, id);
+          added.push(record);
+        }
+        return { id, name: record.name, status: "active" };
       }
     },
     approveOwner: async request => {
