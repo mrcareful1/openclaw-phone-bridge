@@ -1,5 +1,5 @@
 import test from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -202,6 +202,10 @@ test("durable pairing retries the same credential after device persistence and p
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), /simulated process loss/u);
   assert.equal(devices.size, 1);
+  const encryptedState = await readFile(filePath, "utf8");
+  assert.equal(encryptedState.includes(challenge.pairingCode), false);
+  assert.equal(encryptedState.includes(devices.get(challenge.requestId).key), false);
+  assert.equal(encryptedState.includes("Recovery phone"), false);
 
   const restarted = createPairingManager({
     deviceStore,
