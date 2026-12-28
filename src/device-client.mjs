@@ -142,6 +142,13 @@ export function createBridgeDeviceClient({
     },
 
     async request({ method, path, body = "" }) {
+      if (path !== "/v1/pairing/confirm") {
+        try {
+          await authenticatedRequest({ method: "POST", path: "/v1/pairing/confirm", body: "{}" });
+        } catch {
+          // A pending confirmation is retried before the next authenticated operation.
+        }
+      }
       return authenticatedRequest({ method, path, body });
     }
   });
