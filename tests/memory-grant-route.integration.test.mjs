@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createBridgeServer } from "../src/bridge-server.mjs";
+import { createMemoryGrantStore, createMemoryGrantStoreMasterKey } from "../src/memory-grant-store.mjs";
+
+const ownerToken = "owner-token-for-memory-grant-route-test-456";
+const scope = { ownerId: "owner-1", subjectType: "business", subjectId: "stemcell-wellness", namespace: "business-knowledge" };
+
+test("only the authenticated owner can grant, inspect, and revoke an active device memory scope", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oc-memory-grant-route-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const grants = createMemoryGrantStore({
+    filePath: path.join(dir, "grants.enc"),
+    masterKey: createMemoryGrantStoreMasterKey()
+  });
+  const bridge = createBridgeServer({
+    deviceStore: {
+      async getDevice(id) { return id === "device-1" ? { id, key: "device-key-placeholder" } : null; },
+      async listDevices() { return [{ id: "device-1", status: "active" }]; }
+    },
+    replayStore: { async claimNonce() { return { ok: true }; } },
+    pairingManager: { requestPairing() { return {}; }, approvePairing() { return { ok: false }; } },
+    ownerToken,
+    memoryGrantStore: grants
+  });
+  const address = await bridge.listen();
+  t.after(() => bridge.close());
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const denied = await fetch(base + "/v1/memory/grants");
+  assert.equal(denied.status, 401);
+  const deniedGrant = await fetch(base + "/v1/memory/grant", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1", scope })
+  });
+  assert.equal(deniedGrant.status, 401);
+
+  const grant = await fetch(base + "/v1/memory/grant", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1", scope })
+  });
+  assert.equal(grant.status, 200);
+  assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), scope);
+
+  const listed = await fetch(base + "/v1/memory/grants", {
+    headers: { authorization: `Bearer ${ownerToken}` }
+  });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).grants.length, 1);
+
+  const unknownDevice = await fetch(base + "/v1/memory/grant", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-unknown", scope })
+  });
+  assert.equal(unknownDevice.status, 404);
+
+  const revoked = await fetch(base + "/v1/memory/revoke", {
+    method: "POST",
+    headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device-1" })
+  });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(await grants.getScopeForDevice({ deviceId: "device-1" }), null);
+});
