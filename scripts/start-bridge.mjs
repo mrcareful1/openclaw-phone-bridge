@@ -7,6 +7,7 @@ import { createBridgeServer } from "../src/bridge-server.mjs";
 import { createMemoryStore } from "../src/memory-store.mjs";
 import { createMemoryGrantStore } from "../src/memory-grant-store.mjs";
 import { createDeviceMemoryReader } from "../src/device-memory-reader.mjs";
+import { createDeviceMemoryContextReader } from "../src/device-memory-context-reader.mjs";
 
 const required = ["BRIDGE_DEVICE_STORE_KEY", "BRIDGE_REPLAY_STORE_KEY", "BRIDGE_OWNER_TOKEN"];
 const missing = required.filter(name => !process.env[name]);
@@ -32,6 +33,7 @@ if (missing.length) {
   }
   let memoryGrantStore;
   let memoryReader;
+  let memoryContextReader;
   if (configuredMemorySecrets.length === memorySecrets.length) {
     const memoryStore = createMemoryStore({
       filePath: path.join(stateDir, "memory.enc"),
@@ -44,6 +46,10 @@ if (missing.length) {
     memoryReader = createDeviceMemoryReader({
       store: memoryStore,
       resolveAuthorizedScope: ({ deviceId }) => memoryGrantStore.getScopeForDevice({ deviceId })
+    });
+    memoryContextReader = createDeviceMemoryContextReader({
+      store: memoryStore,
+      resolveAuthorizedContextScope: ({ deviceId }) => memoryGrantStore.getModelContextScopeForDevice({ deviceId })
     });
   }
 
@@ -63,6 +69,7 @@ if (missing.length) {
       : undefined,
     gatewayToken: process.env.OPENCLAW_GATEWAY_TOKEN,
     memoryReader,
+    memoryContextReader,
     memoryGrantStore
   });
 
