@@ -160,11 +160,11 @@ Automated CI validates the request-signing primitive on Node 20, 22, and 24. Thi
 - Only a hash of the code is retained in memory; failed attempts are capped at five.
 - A valid code is necessary but never sufficient: registration requires the injected `approveOwner` callback to return `true`.
 - The request is consumed before awaiting owner approval, preventing concurrent duplicate registration.
-- A new random device key is generated only after approval and is passed directly to the encrypted device store.
+- Owner approval marks the request eligible, but the device is not registered yet. A new random device key is generated and persisted only when the requesting device successfully claims with its one-time code.
 
 **Integration boundary:** the host must connect `approveOwner` to a trusted, authenticated owner-only control surface. It must never expose that callback as an unauthenticated route or let the requesting device approve itself. Pending requests are intentionally in-memory and disappear on restart; clients must request pairing again. The module is not yet wired to an HTTP server, Android app, or OpenClaw Gateway.
 
-The device vault and pairing coordinator are currently single-process components. Do not run multiple bridge instances against the same vault until cross-process locking and transactional replay-state storage are implemented.
+The pairing request/approval queue remains in memory and is local to one bridge process; requests and unclaimed approvals expire or disappear on restart, and the device must request pairing again. Crucially, device registration now happens only during successful code claim, so a restart before claim cannot leave an unreachable active device credential. Device and replay vault operations use cross-process exclusive file locks; they can safely serialize shared local-file writes, but this does not make the in-memory pairing queue shared between bridge processes.
 
 ## Durable replay protection
 
@@ -173,7 +173,7 @@ The device vault and pairing coordinator are currently single-process components
 - Replay claims survive process/store recreation and are encrypted with AES-256-GCM.
 - Files are restricted to mode 0600; symlinks, broad permissions, malformed data, and authentication failures are rejected.
 - Claims are namespaced by the trusted device ID and retained for the full five-minute acceptance window from verification time.
-- Concurrent claims within one process/store instance serialize; duplicate claims are rejected.
+- Concurrent claims across independent processes serialize through an exclusive file lock; duplicate claims are rejected.
 - The ledger has a configurable cap (maximum 100,000 entries) and fails closed when full. It never evicts unexpired claims to make room.
 - Invalid signatures do not consume replay entries.
 
