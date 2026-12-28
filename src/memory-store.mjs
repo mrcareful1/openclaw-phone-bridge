@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
-import { withFileLock } from "./file-lock.mjs";
+import { syncDirectory, withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-mr-careful-memory-v1";
 const KEY_BYTES = 32;
