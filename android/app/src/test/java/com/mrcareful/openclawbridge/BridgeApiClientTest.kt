@@ -32,6 +32,9 @@ class BridgeApiClientTest {
         val confirmationVerified = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
+        server.createContext("/v1/pairing/request") { exchange ->
+            respond(exchange, 200, """{"requestId":"$deviceId","pairingCode":"12345678","expiresAt":9999999999999}""")
+        }
         server.createContext("/v1/pairing/claim") { exchange ->
             respond(exchange, 200, """{"ok":true,"device":{"id":"$deviceId","name":"Test phone"},"credential":"$credential"}""")
         }
@@ -64,7 +67,10 @@ class BridgeApiClientTest {
         server.start()
         try {
             val api = BridgeApiClient(store, URL("http://127.0.0.1:${server.address.port}/"))
-            val pending = api.claimPairing("request-id", "12345678")
+            val challenge = api.requestPairing("Test phone")
+            assertEquals(deviceId, challenge.requestId)
+            assertEquals("12345678", challenge.pairingCode)
+            val pending = api.claimPairing(challenge.requestId, challenge.pairingCode)
             assertTrue(pending)
             assertNotNull(store.saved)
 
