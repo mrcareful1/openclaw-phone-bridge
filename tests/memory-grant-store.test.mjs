@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createMemoryGrantStore, createMemoryGrantStoreMasterKey } from "../src/memory-grant-store.mjs";
+
+async function fixture() {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oc-memory-grants-"));
+  const filePath = path.join(dir, "private", "grants.enc");
+  const masterKey = createMemoryGrantStoreMasterKey();
+  return { dir, filePath, masterKey, store: createMemoryGrantStore({ filePath, masterKey }) };
+}
+const scope = { ownerId: "owner-1", subjectType: "project", subjectId: "openclaw", namespace: "project-memory" };
+
+test("persists encrypted exact-scope grants and lists no key material", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await f.store.grantScope({ deviceId: "device-1", scope });
+  assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-1" }), scope);
+  const raw = await readFile(f.filePath, "utf8");
+  assert.equal(raw.includes("device-1"), false);
+  assert.equal(raw.includes("openclaw"), false);
+  assert.equal((await stat(f.filePath)).mode & 0o777, 0o600);
+  const reopened = createMemoryGrantStore({ filePath: f.filePath, masterKey: f.masterKey });
+  assert.deepEqual(await reopened.listGrants(), [{ deviceId: "device-1", scope, createdAt: (await reopened.listGrants())[0].createdAt }]);
+});
+
+test("keeps grants isolated by device and replaces a grant only for its target device", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await f.store.grantScope({ deviceId: "device-1", scope });
+  const other = { ...scope, subjectId: "stemcell-wellness", subjectType: "business" };
+  await f.store.grantScope({ deviceId: "device-2", scope: other });
+  const updated = { ...scope, namespace: "owner-memory" };
+  await f.store.grantScope({ deviceId: "device-1", scope: updated });
+  assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-1" }), updated);
+  assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-2" }), other);
+});
+
+test("revokes only the selected device grant", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await f.store.grantScope({ deviceId: "device-1", scope });
+  await f.store.grantScope({ deviceId: "device-2", scope });
+  assert.equal(await f.store.revokeScope({ deviceId: "device-1" }), true);
+  assert.equal(await f.store.getScopeForDevice({ deviceId: "device-1" }), null);
+  assert.deepEqual(await f.store.getScopeForDevice({ deviceId: "device-2" }), scope);
+  assert.equal(await f.store.revokeScope({ deviceId: "device-1" }), false);
+});
+
+test("refuses malformed scopes, wrong keys, and tampered grant vaults", async t => {
+  const f = await fixture(); t.after(() => rm(f.dir, { recursive: true, force: true }));
+  await assert.rejects(f.store.grantScope({ deviceId: "device-1", scope: { ...scope, subjectId: "" } }), /exact device ID/u);
+  await f.store.grantScope({ deviceId: "device-1", scope });
+  const wrong = createMemoryGrantStore({ filePath: f.filePath, masterKey: createMemoryGrantStoreMasterKey() });
+  await assert.rejects(wrong.listGrants(), /authentication failed/u);
+  const envelope = JSON.parse(await readFile(f.filePath, "utf8"));
+  envelope.ciphertext = (envelope.ciphertext[0] === "A" ? "B" : "A") + envelope.ciphertext.slice(1);
+  await (await import("node:fs/promises")).writeFile(f.filePath, JSON.stringify(envelope));
+  await assert.rejects(f.store.listGrants(), /authentication failed/u);
+});
