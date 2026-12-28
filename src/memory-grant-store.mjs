@@ -43,7 +43,7 @@ function unseal(raw, key) {
     decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));
     const payload = JSON.parse(Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, "base64url")), decipher.final()]).toString("utf8"));
     // Accept the original encrypted array format and migrate it on the next write.
-    const state = Array.isArray(payload) ? { grants: payload, audit: [] } : payload;
+    const state = Array.isArray(payload) ? { grants: payload.map(r => ({ ...r, allowModelContext: r?.allowModelContext === true })), audit: [] } : payload;
     if (!state || !Array.isArray(state.grants) || !Array.isArray(state.audit) ||
         state.grants.some(r => !validGrant(r)) || state.audit.some(event => !validAuditEvent(event))) {
       throw new Error("Memory-grant records are invalid.");
