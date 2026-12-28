@@ -3,6 +3,7 @@ import { createDeviceKey } from "./request-auth.mjs";
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
+const REGISTRATION_RECOVERY_GRACE_MS = DEFAULT_TTL_MS;
 const CODE_PATTERN = /^\d{8}$/u;
 
 function hashCode(code) {
@@ -55,7 +56,9 @@ export function createPairingManager({
     const expiredReceipts = await pairingStore.transact(state => {
       const ids = [];
       for (const item of state.receipts) {
-        if ((item.expiresAt <= current && item.status === "pending") || item.status === "revoking") {
+        const expiredPending = item.status === "pending" && item.expiresAt <= current;
+        const expiredRegistration = item.status === "registering" && item.recoveryExpiresAt <= current;
+        if (expiredPending || expiredRegistration || item.status === "revoking") {
           item.status = "revoking";
           ids.push(item.deviceId);
         }
@@ -155,7 +158,9 @@ export function createPairingManager({
         const claim = {
           requestId, deviceId: requestId, name: item.name,
           credential: createDeviceKey(), codeHash: item.codeHash,
-          expiresAt: item.expiresAt, attempts: 0, status: "registering"
+          expiresAt: item.expiresAt,
+          recoveryExpiresAt: item.expiresAt + REGISTRATION_RECOVERY_GRACE_MS,
+          attempts: 0, status: "registering"
         };
         state.receipts.push(claim);
         return { receipt: claim };
@@ -232,3 +237,4 @@ export function createPairingManager({
 
 export const PAIRING_DEFAULT_TTL_MS = DEFAULT_TTL_MS;
 export const PAIRING_MAX_ATTEMPTS = MAX_ATTEMPTS;
+export const PAIRING_RECOVERY_GRACE_MS = REGISTRATION_RECOVERY_GRACE_MS;
