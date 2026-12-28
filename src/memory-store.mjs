@@ -168,7 +168,7 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
         const records = (await load()).filter(r => scopeMatches(r, scope));
         return { format: FORMAT, exportedAt: new Date().toISOString(), scope: { ...scope }, records: records.map(r => ({ ...r })) };
       });
-    }
+    },
     exportEncryptedScope({ scope } = {}) {
       return serial(async () => {
         validateScope(scope);
@@ -207,6 +207,33 @@ export function createMemoryStore({ filePath, masterKey, maxRecords = 50_000 }) 
         if (records.length + additions.length > maxRecords) throw new Error("Memory vault capacity exceeded; refusing partial import.");
         if (additions.length) await save([...records, ...additions]);
         return { imported: additions.length, alreadyPresent: seen.size - additions.length, totalInScope: records.filter(r => scopeMatches(r, scope)).length + additions.length };
+      });
+    }
+    deleteMemory({ scope, memoryId, confirm = false, reason } = {}) {
+      return serial(async () => {
+        validateScope(scope);
+        if (confirm !== true) throw new Error("Explicit deletion confirmation is required.");
+        if (!validText(memoryId, 128)) throw new TypeError("A memory ID is required.");
+        if (!validText(reason, 500)) throw new TypeError("A deletion reason is required.");
+        const records = await load();
+        const retained = records.filter(r => !(scopeMatches(r, scope) && r.memoryId === memoryId));
+        const deleted = records.length - retained.length;
+        if (deleted) await save(retained);
+        return { deletedVersions: deleted, memoryId, scope: { ...scope }, reason: reason.trim() };
+      });
+    },
+    purgeExpired({ scope, expiredBefore, confirm = false, reason } = {}) {
+      return serial(async () => {
+        validateScope(scope);
+        if (confirm !== true) throw new Error("Explicit retention-purge confirmation is required.");
+        if (!validText(reason, 500)) throw new TypeError("A retention-purge reason is required.");
+        const cutoff = new Date(expiredBefore);
+        if (!Number.isFinite(cutoff.getTime())) throw new TypeError("A valid expiry cutoff is required.");
+        const records = await load();
+        const retained = records.filter(r => !(scopeMatches(r, scope) && r.expiresAt !== null && Date.parse(r.expiresAt) <= cutoff.getTime()));
+        const deleted = records.length - retained.length;
+        if (deleted) await save(retained);
+        return { deletedVersions: deleted, scope: { ...scope }, expiredBefore: cutoff.toISOString(), reason: reason.trim() };
       });
     }
   });
