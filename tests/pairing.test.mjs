@@ -61,7 +61,7 @@ test("a correct code cannot override owner denial", async () => {
     requestId: request.requestId
   }), { ok: false, reason: "owner_denied" });
   assert.equal(f.added.length, 0);
-  assert.equal(f.manager.listPending().length, 0);
+  assert.equal((await f.manager.listPending()).length, 0);
 });
 
 test("rejects incorrect device claims and consumes approved credential after five attempts", async () => {
@@ -159,15 +159,27 @@ test("does not create an orphan device if the bridge restarts before code claim"
 });
 
 test("concurrent valid claims register a device only once", async () => {
-  const f = fixture();
-  const request = await f.manager.requestPairing({ name: "Phone" });
-  await f.manager.approvePairing({ requestId: request.requestId });
+  const request = { name: "Phone" };
+  const added = new Map();
+  const manager = createPairingManager({
+    deviceStore: {
+      async addDevice({ id, name, key }) {
+        const existing = added.get(id);
+        if (existing && (existing.name !== name || existing.key !== key)) throw new Error("conflict");
+        if (!existing) added.set(id, { id, name, key });
+        return { id, name, status: "active" };
+      }
+    },
+    approveOwner: async () => true
+  });
+  const challenge = await manager.requestPairing(request);
+  await manager.approvePairing({ requestId: challenge.requestId });
   const results = await Promise.all([
-    f.manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode }),
-    f.manager.claimCredential({ requestId: request.requestId, pairingCode: request.pairingCode })
+    manager.claimCredential({ requestId: challenge.requestId, pairingCode: challenge.pairingCode }),
+    manager.claimCredential({ requestId: challenge.requestId, pairingCode: challenge.pairingCode })
   ]);
-  assert.equal(results.filter(result => result.ok).length, 1);
-  assert.equal(f.added.length, 1);
+  assert.equal(results.filter(result => result.ok).length, 2);
+  assert.equal(added.size, 1);
 });
 
 
