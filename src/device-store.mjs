@@ -87,7 +87,7 @@ function parseRecords(serialized) {
 
 /**
  * Encrypted, cross-process device-key registry.
- * Pairing code must call addDevice only after explicit owner approval.
+ * Pairing code must call addDevice only after owner approval and successful one-time code claim.
  * Keep the master key outside this file (e.g. a protected environment secret).
  */
 export function createDeviceStore({ filePath, masterKey }) {
