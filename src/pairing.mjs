@@ -99,35 +99,38 @@ export function createPairingManager({
         const device = await deviceStore.addDevice({ name: item.name, key });
         approved.set(requestId, {
           codeHash: item.codeHash,
-          credential: key,
-          device,
+          name: item.name,
           expiresAt: item.expiresAt,
           attempts: 0
         });
-        return { ok: true, device };
+        return { ok: true, device: { name: item.name, status: "approved_pending_claim" } };
       } catch (error) {
         key.fill?.(0);
         throw error;
       }
     },
 
-    claimCredential({ requestId, pairingCode }) {
+    async claimCredential({ requestId, pairingCode }) {
       expire();
       const item = approved.get(requestId);
       if (!item) return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       if (typeof pairingCode !== "string" || !CODE_PATTERN.test(pairingCode) ||
           hashCode(pairingCode) !== item.codeHash) {
         item.attempts += 1;
-        if (item.attempts >= MAX_ATTEMPTS) {
-          item.credential = "";
-          approved.delete(requestId);
-        }
+        if (item.attempts >= MAX_ATTEMPTS) approved.delete(requestId);
         return { ok: false, reason: "approval_not_ready_or_code_invalid" };
       }
+      // Consume approval before the asynchronous write: concurrent claims can
+      // never register more than one device. A restart before claim creates no
+      // orphan device credential because registration happens only here.
       approved.delete(requestId);
-      const credential = item.credential;
-      item.credential = "";
-      return { ok: true, device: item.device, credential };
+      const credential = createDeviceKey();
+      try {
+        const device = await deviceStore.addDevice({ name: item.name, key: credential });
+        return { ok: true, device, credential };
+      } catch (error) {
+        throw error;
+      }
     },
 
     rejectPairing({ requestId }) {
@@ -137,7 +140,7 @@ export function createPairingManager({
     clearPending() {
       const count = pending.size;
       pending.clear();
-      for (const item of approved.values()) item.credential = "";
+      
       approved.clear();
       return count;
     }
