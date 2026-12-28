@@ -13,12 +13,25 @@ const base = {
   now: 1_000
 };
 
+const trustedAgent = {
+  verifyActor: ({ ownerId, actorId, actorRole }) =>
+    ownerId === "owner-1" && actorId === "agent-1" && actorRole === "trusted_agent"
+};
+
+const approval = {
+  approvalId: "approval-1",
+  ownerId: "owner-1",
+  action: "send_message",
+  target: "contact:42",
+  expiresAt: 2_000
+};
+
 test("allows a low-risk action inside an authorised scope", () => {
   assert.equal(evaluateAction(base).allowed, true);
 });
 
 test("denies access to another person's scope", () => {
-  assert.deepEqual(canAccessScope({
+  assert.equal(canAccessScope({
     requestedScope: "contacts:other",
     authorizedScopes: ["contacts:42"]
   }), false);
@@ -31,6 +44,18 @@ test("denies an untrusted external actor", () => {
   }).reason, "untrusted_actor");
 });
 
+test("does not trust a caller-supplied trusted_agent role", () => {
+  assert.equal(evaluateAction({
+    ...base, actorId: "agent-1", actorRole: "trusted_agent"
+  }).reason, "untrusted_actor");
+});
+
+test("allows a trusted agent only after host identity verification", () => {
+  assert.equal(evaluateAction({
+    ...base, actorId: "agent-1", actorRole: "trusted_agent", ...trustedAgent
+  }).allowed, true);
+});
+
 test("denies unknown actions by default", () => {
   assert.equal(evaluateAction({ ...base, action: "run_arbitrary_code" }).allowed, false);
 });
@@ -39,43 +64,45 @@ test("denies a send without owner approval", () => {
   assert.equal(evaluateAction({ ...base, action: "send_message" }).allowed, false);
 });
 
-test("accepts only verified, exact-target, unexpired owner approval", () => {
-  const approval = {
-    verified: true, ownerId: "owner-1", action: "send_message",
-    target: "contact:42", expiresAt: 2_000, approvalId: "approval-1"
-  };
+test("accepts exact-target unexpired approval verified by the host", () => {
   assert.equal(evaluateAction({
-    ...base, actorRole: "trusted_agent", action: "send_message", approval
+    ...base,
+    actorId: "agent-1",
+    actorRole: "trusted_agent",
+    ...trustedAgent,
+    action: "send_message",
+    approval,
+    verifyApproval: candidate => candidate === approval
   }).allowed, true);
 });
 
-test("rejects approval for a different target", () => {
-  const approval = {
-    verified: true, ownerId: "owner-1", action: "send_message",
-    target: "contact:other", expiresAt: 2_000, approvalId: "approval-1"
-  };
+test("rejects a forged verified flag without host verification", () => {
   assert.equal(evaluateAction({
-    ...base, actorRole: "trusted_agent", action: "send_message", approval
+    ...base, action: "send_message",
+    approval: { ...approval, verified: true }
+  }).allowed, false);
+});
+
+test("rejects approval for a different target", () => {
+  const wrongTarget = { ...approval, target: "contact:other" };
+  assert.equal(evaluateAction({
+    ...base, action: "send_message", approval: wrongTarget,
+    verifyApproval: candidate => candidate === wrongTarget
   }).allowed, false);
 });
 
 test("rejects expired approval", () => {
-  const approval = {
-    verified: true, ownerId: "owner-1", action: "delete",
-    target: "record:42", expiresAt: 999, approvalId: "approval-2"
-  };
+  const expired = { ...approval, action: "delete", target: "record:42", expiresAt: 999 };
   assert.equal(evaluateAction({
-    ...base, action: "delete", target: "record:42", approval
+    ...base, action: "delete", target: "record:42", approval: expired,
+    verifyApproval: candidate => candidate === expired
   }).allowed, false);
 });
 
-test("rejects approval not verified by the trusted host", () => {
-  const approval = {
-    verified: false, ownerId: "owner-1", action: "publish",
-    target: "post:42", expiresAt: 2_000, approvalId: "approval-3"
-  };
+test("rejects approval verifier failures closed", () => {
   assert.equal(evaluateAction({
-    ...base, action: "publish", target: "post:42", approval
+    ...base, action: "publish", target: "post:42", approval,
+    verifyApproval: () => { throw new Error("verification unavailable"); }
   }).allowed, false);
 });
 
