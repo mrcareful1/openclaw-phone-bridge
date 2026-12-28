@@ -44,6 +44,12 @@ test("requires an explicit trusted owner approval before device registration", a
   });
   assert.equal(claimed.ok, true);
   assert.match(claimed.credential, /^[A-Za-z0-9_-]{43}$/u);
+  const retried = await f.manager.claimCredential({
+    requestId: request.requestId, pairingCode: request.pairingCode
+  });
+  assert.equal(retried.ok, true);
+  assert.equal(retried.credential, claimed.credential);
+  await f.manager.confirmClaim({ deviceId: request.requestId });
   assert.deepEqual(await f.manager.claimCredential({
     requestId: request.requestId, pairingCode: request.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
