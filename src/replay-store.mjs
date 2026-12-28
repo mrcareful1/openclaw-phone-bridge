@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import { withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-replay-v1";
 const KEY_BYTES = 32;
@@ -61,7 +62,7 @@ function unseal(serialized, key) {
   }
 }
 
-/** Encrypted, single-process durable nonce ledger. Full capacity fails closed. */
+/** Encrypted, cross-process durable nonce ledger. Full capacity fails closed. */
 export function createReplayStore({ filePath, masterKey, maxEntries = DEFAULT_MAX_ENTRIES }) {
   if (typeof filePath !== "string" || !path.isAbsolute(filePath)) {
     throw new TypeError("Replay ledger path must be absolute.");
