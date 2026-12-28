@@ -14,7 +14,7 @@ import {
   unlink
 } from "node:fs/promises";
 import path from "node:path";
-import { withFileLock } from "./file-lock.mjs";
+import { syncDirectory, withFileLock } from "./file-lock.mjs";
 
 const FORMAT = "openclaw-phone-bridge-device-v1";
 const KEY_BYTES = 32;
@@ -134,6 +134,7 @@ export function createDeviceStore({ filePath, masterKey }) {
     try {
       await rename(tempPath, filePath);
       await chmod(filePath, 0o600);
+      await syncDirectory(directory);
     } catch (error) {
       await unlink(tempPath).catch(() => {});
       throw error;
