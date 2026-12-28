@@ -64,7 +64,7 @@ This document establishes a shared behavioural and security foundation. It is an
 
 `src/core-policy.mjs` is a fail-closed decision primitive, not an authentication or approval service. It checks action allowlists, scope membership, exact approval target, and expiry. Non-owner agents are denied unless a trusted host callback verifies their identity. Approval-required actions are denied unless a separate trusted host callback verifies the approval against an owner-only store. Both callbacks must be injected by the trusted host; never construct them from request fields or expose them to untrusted callers. Callback errors deny the action. The host remains responsible for authenticated owner identity, scope resolution, secure approval storage, and enforcing the decision at every protected route.
 
-Automated tests cover the primitive's positive and negative paths. This does not yet establish that the running bridge invokes the gate or that its host callbacks are securely wired.
+The bridge now invokes this gate on its owner-authenticated pairing approval/rejection, device revocation, and owner read routes. For high-risk owner routes, the authenticated owner request is the approval event; the callback accepts only the approval object created after bearer-token authentication inside the trusted server handler. The test suite must continue to verify these routes alongside the primitive. This remains a loopback prototype: it is not a substitute for a stronger owner session/device identity design, and device-authenticated chat forwarding is not an outbound messaging permission.
 
 ## Stemcell Wellness business knowledge boundary
 
