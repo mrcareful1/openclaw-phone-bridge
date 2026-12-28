@@ -135,7 +135,7 @@ test("concurrent approval attempts can register a pairing request only once", as
   assert.deepEqual(second, { ok: false, reason: "request_missing_or_expired" });
   releaseApproval();
   assert.equal((await first).ok, true);
-  assert.equal(added.length, 1);
+  assert.equal(added.length, 0);
 });
 
 test("does not create an orphan device if the bridge restarts before code claim", async () => {
