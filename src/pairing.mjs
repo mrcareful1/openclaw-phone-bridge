@@ -186,6 +186,8 @@ export function createPairingManager({
         const current = state.receipts.find(item => item.deviceId === receipt.deviceId);
         if (!current || current.status !== "registering") return false;
         current.status = "pending";
+        current.expiresAt = now() + ttlMs;
+        current.recoveryExpiresAt = current.expiresAt;
         return true;
       });
       if (!ready) {
