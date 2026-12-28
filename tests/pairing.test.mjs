@@ -250,3 +250,46 @@ test("failed pairing-code attempts survive manager restart", async t => {
     requestId: challenge.requestId, pairingCode: challenge.pairingCode
   }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
 });
+
+
+test("recovery receipts retain the five-attempt limit and revoke a locked device", async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bridge-pairing-receipt-lockout-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const masterKey = randomBytes(32).toString("base64url");
+  const filePath = path.join(directory, "pairing.enc");
+  const devices = new Map();
+  const deviceStore = {
+    async addDevice({ id, name, key }) {
+      const current = devices.get(id);
+      if (current && (current.name !== name || current.key !== key)) throw new Error("conflict");
+      devices.set(id, { id, name, key, status: "active" });
+      return { id, name, status: "active" };
+    },
+    async revokeDevice(id) {
+      const device = devices.get(id);
+      if (!device || device.status !== "active") return false;
+      device.status = "revoked";
+      return true;
+    }
+  };
+  const makeManager = () => createPairingManager({
+    deviceStore, pairingStore: createPairingStore({ filePath, masterKey }),
+    approveOwner: async () => true
+  });
+  const manager = makeManager();
+  const challenge = await manager.requestPairing({ name: "Protected phone" });
+  await manager.approvePairing({ requestId: challenge.requestId });
+  assert.equal((await manager.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  })).ok, true);
+  const wrongCode = challenge.pairingCode === "00000000" ? "00000001" : "00000000";
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await manager.claimCredential({ requestId: challenge.requestId, pairingCode: wrongCode })).ok, false);
+  }
+  const restarted = makeManager();
+  assert.equal((await restarted.claimCredential({ requestId: challenge.requestId, pairingCode: wrongCode })).ok, false);
+  assert.equal(devices.get(challenge.requestId).status, "revoked");
+  assert.deepEqual(await restarted.claimCredential({
+    requestId: challenge.requestId, pairingCode: challenge.pairingCode
+  }), { ok: false, reason: "approval_not_ready_or_code_invalid" });
+});
