@@ -249,7 +249,7 @@ export function createBridgeServer({
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/request") {
         const body = parseJson(rawBody);
-        const requestInfo = pairingManager.requestPairing({ name: body.name });
+        const requestInfo = await pairingManager.requestPairing({ name: body.name });
         return json(response, 201, requestInfo);
       }
 
@@ -258,7 +258,7 @@ export function createBridgeServer({
         const policy = ownerPolicyDecision(request, ownerToken, "read", "pairing:pending");
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
-        return json(response, 200, { pending: pairingManager.listPending() });
+        return json(response, 200, { pending: await pairingManager.listPending() });
       }
 
       if (request.method === "POST" && url.pathname === "/v1/pairing/approve") {
@@ -277,7 +277,7 @@ export function createBridgeServer({
         const policy = ownerPolicyDecision(request, ownerToken, "reject_pairing", body.requestId);
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
-        const rejected = pairingManager.rejectPairing({ requestId: body.requestId });
+        const rejected = await pairingManager.rejectPairing({ requestId: body.requestId });
         return json(response, rejected ? 200 : 404, { ok: rejected });
       }
 
@@ -382,6 +382,13 @@ export function createBridgeServer({
           body: rawBody
         }, { replayStore, deviceId: device.id });
         if (!verified.ok) return json(response, 401, { error: verified.reason });
+        if (request.method === "POST" && url.pathname === "/v1/pairing/confirm") {
+          if (typeof pairingManager.confirmClaim !== "function") {
+            return json(response, 503, { error: "pairing_confirmation_unavailable" });
+          }
+          const result = await pairingManager.confirmClaim({ deviceId: device.id });
+          return json(response, result.ok ? 200 : 400, result);
+        }
         if (request.method === "GET" && url.pathname === "/v1/memory/current") {
           if (!memoryReader) return json(response, 503, { error: "memory_read_not_configured" });
           const records = await memoryReader.readForDevice({ device });
