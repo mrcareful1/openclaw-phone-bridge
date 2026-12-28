@@ -258,6 +258,7 @@ export function createBridgeServer({
         if (!policy.authenticated) return json(response, 401, { error: "owner_authentication_required" });
         if (!policy.allowed) return json(response, 403, { error: "owner_policy_denied" });
         const revoked = await deviceStore.revokeDevice(body.deviceId);
+        if (revoked && memoryGrantStore) await memoryGrantStore.revokeScope({ deviceId: body.deviceId });
         return json(response, revoked ? 200 : 404, { ok: revoked });
       }
 
