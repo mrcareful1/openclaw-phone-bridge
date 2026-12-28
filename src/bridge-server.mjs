@@ -387,6 +387,9 @@ export function createBridgeServer({
             return json(response, 503, { error: "pairing_confirmation_unavailable" });
           }
           const result = await pairingManager.confirmClaim({ deviceId: device.id });
+          if (!await deviceStore.getDevice(device.id)) {
+            return json(response, 410, { error: "pairing_claim_expired_or_revoked" });
+          }
           return json(response, result.ok ? 200 : 400, result);
         }
         if (request.method === "GET" && url.pathname === "/v1/memory/current") {
